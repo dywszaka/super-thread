@@ -927,7 +927,7 @@ SSH 活动查询，不创建 PID 探测文件，不读取 Codex index，也不�
 查询；无法检查（如连接建立中、SSH 不通、权限或命令不支持）单独列为「无法确认」，不冒充运行程序。
 取消确认保留 Terminal；重复退出或关闭同一 Terminal 不叠加弹窗。已退出任务和 zombie 不算运行，
 已脱离终端且不再属于 shell 进程树的服务不在此检查范围。macOS 仅关闭窗口仍保留 PTY，不做终止确认。
-创建 Session 的 UI、IPC 和 runtime 只接受 shell；移除内嵌 Codex 与 tmux 的启动、探测、恢复和控制分支。
+创建 Session 的 UI、IPC 和 runtime 只接受 shell；Codex Resume 仅在新 shell 中一次性执行 CLI 恢复命令，不新增 Codex Session kind、后台探测或持久化的自动恢复命令。tmux 仍只通过 iTerm 打开。
 用户仍可自行在普通 shell 或 iTerm 中运行任何 CLI。
 
 ### Codex 会话记录
@@ -948,7 +948,15 @@ Terminal 启动时生成只用于当前 PTY 的随机标识。转发层（或明
 
 记录是 WorkThread 的 `codexSessions` 值记录，不改变代表 shell PTY 的 `Session`，不引入 Agent / Task / Workflow。保存 Codex ID、项目 ID/名称/code、设备 ID/名称、Workspace ID/名称、首次 Terminal ID、cwd、首条观察到的提问摘要（明确标注「提问摘要」，不冒充 Codex 原生标题）、首次/最近观察时间。不保存完整提示词、会话正文或历史日志。按 `(workThreadId, projectId, deviceId, codexSessionId)` 去重；resume / compact 同一 ID 不增加数量；新建、clear 或 fork 产生新 ID 时新增。一个 ID 在不同 WorkThread 中被使用时，各线程记录自己观察到的关联。
 
-WorkThread 的 Document / Todos / Changes 后增加 **Codex (数量)** 页签，支持同样的键盘导航，按 Project 分组、组内按最近观察时间倒序展示记录；数量为唯一会话数，不是进程启动数、提问数或完整历史总数。没有记录时说明开启、新 Terminal 和普通 `codex` 即可同时记录与保留桌面共享；版本不兼容时优先升级，显式 `--no-daemon` 配合受信任 Hook 是可选方案。此阶段只记录与展示，不提供会话恢复、正文查看或删除记录操作。关闭 Terminal、删除 Workspace、Finish、归档、重启均保留记录及项目/设备名称快照；删除整个 WorkThread 才随之删除。
+WorkThread 的 Document / Todos / Changes 后增加 **Codex (数量)** 页签，支持同样的键盘导航，按 Project 分组、组内按最近观察时间倒序展示记录；数量为唯一会话数，不是进程启动数、提问数或完整历史总数。没有记录时说明开启、新 Terminal 和普通 `codex` 即可同时记录与保留桌面共享；版本不兼容时优先升级，显式 `--no-daemon` 配合受信任 Hook 是可选方案。每条记录末尾提供 Resume 按钮；正文查看和删除记录仍不支持。关闭 Terminal、删除 Workspace、Finish、归档、重启均保留记录及项目/设备名称快照；删除整个 WorkThread 才随之删除。
+
+#### 从记录恢复 Codex
+
+`resumeCodexSession({ workThreadId, projectId, deviceId, codexSessionId })` 是独立、严格校验的窄 IPC，只接受记录标识，不能指定 shell 命令或任意路径。主进程按完整标识查找 WorkThread 已保存的记录，验证线程 active、原 Workspace ready 且仍属于同一线程/项目/设备，阻止 Finish 或 Workspace 删除期间启动。归档、已删除或不可用的原 Workspace/设备在记录旁显示不可用原因，不自动恢复线程或创建替代 Workspace。
+
+主进程在记录所属 Device 验证 cwd 可访问，创建新的普通 shell Session（不复用首次观察 Terminal），在真实登录/交互 shell 的启动文件加载后执行 `codex resume <安全引用的 session ID>`，并在界面选中该 Workspace 和 Terminal。本机和 SSH 共用此流程；远程仍只有该 Terminal 的一个交互 SSH 连接，目录验证只在点击时按需执行。检查期间归档、删除等状态变化须重新验证；同一记录的并发点击只创建一个 Terminal。
+
+保持原 Codex 配置、权限确认与共享 daemon 行为；记录开关关闭时仍允许恢复已有记录。recording 开启时继续使用采集集成，resume 同一 ID 不增加 Codex 记录。找不到命令、会话不可用或设备连接错误由原生终端/CLI 展示，不创建新 Codex 会话作为替代。退出 Codex 后回到可用 shell；一次性恢复命令不写入 Session，也不会在重开窗口、应用重启或恢复退出的 shell 时重放。
 
 创建普通 Session：
 

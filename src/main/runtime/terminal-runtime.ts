@@ -4,7 +4,7 @@ import type { IPty } from "node-pty";
 import * as pty from "node-pty";
 import type { Device, DeviceConnection, Session, SessionActivityStatus, TerminalOutput, TerminalReplay, Workspace } from "../../shared/domain";
 import { DeviceCommandRunner, ProcessCommandRunner } from "./command-runner";
-import { quoteShellArgument } from "./login-shell";
+import { loginShellArgs, quoteShellArgument } from "./login-shell";
 import { randomBytes } from "node:crypto";
 import { CodexRecordingDecoder, codexRecordingCommand } from "./codex-recording";
 import { TerminalPidDecoder, terminalProcessArgs, terminalPrograms } from "./terminal-processes";
@@ -60,19 +60,21 @@ export class TerminalRuntime extends EventEmitter {
     private readonly inspectRemote = runRemoteProbe
   ) { super(); }
 
-  create(session: Session, workspace: Workspace, device: Device, connection: DeviceConnection): number {
+  create(session: Session, workspace: Workspace, device: Device, connection: DeviceConnection, codexResumeId?: string): number {
     if (session.kind && session.kind !== "shell") throw new Error("Only shell terminal sessions are supported");
     if (this.sessions.has(session.id)) throw new Error("Terminal session is already running");
     const remote = device.type === "remote";
     const cwd = session.cwd || workspace.path;
     const token = device.codexRecordingEnabled ? randomBytes(24).toString("hex") : undefined;
-    const bootstrap = token ? codexRecordingCommand("bootstrap", token) : undefined;
+    const startupCommand = codexResumeId ? `codex resume ${quoteShellArgument(codexResumeId)}` : undefined;
+    const bootstrap = token ? codexRecordingCommand("bootstrap", token, startupCommand) : undefined;
+    const shellArgs = loginShellArgs(startupCommand);
     const pidToken = remote ? randomBytes(24).toString("hex") : undefined;
     const announcePid = `printf '\\033]777;superthread-terminal;${pidToken};%s\\007' "$$"; `;
     const program = remote ? "ssh" : bootstrap ? "/bin/sh" : process.env.SHELL || "/bin/zsh";
     const args = remote
-      ? sshTerminalArgs(connection, `cd ${quoteShellArgument(cwd)} && { ${announcePid}${bootstrap || 'exec "${SHELL:-/bin/sh}" -l'}; }`)
-      : bootstrap ? ["-c", bootstrap] : ["-l"];
+      ? sshTerminalArgs(connection, `cd ${quoteShellArgument(cwd)} && { ${announcePid}${bootstrap || `exec "\${SHELL:-/bin/sh}" ${shellArgs.map(quoteShellArgument).join(" ")}`}; }`)
+      : bootstrap ? ["-c", bootstrap] : shellArgs;
     const instance = this.spawnPty(program, args, {
       name: "xterm-256color", cols: 100, rows: 30,
       cwd: remote ? os.homedir() : cwd,

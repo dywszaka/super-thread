@@ -20,6 +20,7 @@ import type {
   AddProjectInput,
   AddRemoteDeviceInput,
   SetDeviceCodexRecordingInput,
+  ResumeCodexSessionInput,
   AppSnapshot,
   AppSettings,
   BrowseDirectoryInput,
@@ -125,6 +126,7 @@ export const channels = {
   bindGitHostingConnection: "hosting:bind",
   gitHostingChanged: "hosting:changed",
   createSession: "session:create",
+  resumeCodexSession: "codex:resume-session",
   saveTerminalPreset: "device:save-terminal-preset",
   deleteTerminalPreset: "device:delete-terminal-preset",
   setFocusMode: "window:set-focus-mode",
@@ -353,6 +355,13 @@ export const createWorkspaceMergeRequestSchema = z.object({
   description: z.string().max(60000)
 }).strict();
 
+export const resumeCodexSessionSchema = z.object({
+  workThreadId: z.string().min(1),
+  projectId: z.string().min(1),
+  deviceId: z.string().min(1),
+  codexSessionId: z.string().regex(/^[A-Za-z0-9_][A-Za-z0-9_-]{0,159}$/)
+}).strict();
+
 export const createSessionSchema = z.object({
   workspaceId: z.string().min(1),
   name: z.string().trim().min(1).max(80).optional(),
@@ -482,6 +491,7 @@ export interface DesktopBridge {
   bindGitHostingConnection(input: BindGitHostingConnectionInput): Promise<void>;
   onGitHostingChanged(listener: () => void): () => void;
   createSession(input: CreateSessionInput): Promise<CreateSessionResult>;
+  resumeCodexSession(input: ResumeCodexSessionInput): Promise<CreateSessionResult>;
   saveTerminalPreset(input: SaveTerminalPresetInput): Promise<void>;
   deleteTerminalPreset(input: DeleteTerminalPresetInput): Promise<void>;
   setFocusMode(enabled: boolean): void;

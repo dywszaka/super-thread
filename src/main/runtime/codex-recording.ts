@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { quoteShellArgument } from "./login-shell";
+import { loginShellArgs, quoteShellArgument } from "./login-shell";
 import { codexRecordingScript } from "./codex-recording-script";
 import type { DeviceConnection } from "../../shared/domain";
 import { DeviceCommandRunner } from "./command-runner";
@@ -14,12 +14,13 @@ const eventSchema = z.object({
 }).strict();
 export type CodexRecordingEvent = Omit<z.infer<typeof eventSchema>, "token"> & { terminalId: string };
 
-export function codexRecordingCommand(mode: "install" | "bootstrap", token?: string): string {
+export function codexRecordingCommand(mode: "install" | "bootstrap", token?: string, startupCommand?: string): string {
   const source = Buffer.from(codexRecordingScript).toString("base64");
   const loader = `import base64; _source=base64.b64decode('${source}'); exec(compile(_source, '<superthread-codex>', 'exec'))`;
-  const command = `python3 -c ${quoteShellArgument(loader)} ${mode}${token ? ` ${quoteShellArgument(token)}` : ""}`;
+  const command = `python3 -c ${quoteShellArgument(loader)} ${mode}${token ? ` ${quoteShellArgument(token)}` : ""}${startupCommand ? ` ${quoteShellArgument(startupCommand)}` : ""}`;
+  const fallback = `exec "\${SHELL:-/bin/sh}" ${loginShellArgs(startupCommand).map(quoteShellArgument).join(" ")}`;
   // Missing Python must leave a normal usable shell, including on remote devices.
-  return mode === "install" ? command : `if command -v python3 >/dev/null 2>&1; then exec ${command}; else echo '[SuperThread] Codex recording requires Python 3.' >&2; exec "\${SHELL:-/bin/sh}" -l; fi`;
+  return mode === "install" ? command : `if command -v python3 >/dev/null 2>&1; then exec ${command}; else echo '[SuperThread] Codex recording requires Python 3.' >&2; ${fallback}; fi`;
 }
 
 export interface CodexRecordingInstaller { install(connection: DeviceConnection): Promise<string>; }

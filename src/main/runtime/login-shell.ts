@@ -1,5 +1,10 @@
 export const quoteShellArgument = (value: string): string => `'${value.replaceAll("'", `'\\''`)}'`;
 
+/** A one-shot launch returns to a normal shell; it is never replayed on restore. */
+export function loginShellArgs(startupCommand?: string): string[] {
+  return startupCommand ? ["-lic", `${startupCommand}\nexec "\${SHELL:-/bin/sh}" -l`] : ["-l"];
+}
+
 /**
  * Run a command through the device user's interactive login shell.
  *

@@ -2235,6 +2235,10 @@ input, textarea, [contenteditable="true"], .selectable {
 .codex-project-group li { display: grid; gap: var(--space-1); padding: var(--space-3) 0; border-bottom: 1px solid var(--border); }
 .codex-project-group li > span { font-size: var(--text-xs); }
 .codex-project-group code { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-xs); }
+.codex-session-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.codex-session-actions .button { flex: none; }
+.codex-session-actions .button[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+.codex-session-actions > span { font-size: var(--text-xs); }
 
 .spinning {
   animation: spin 1s linear infinite;

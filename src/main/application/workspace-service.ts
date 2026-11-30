@@ -1,6 +1,7 @@
 import type { FinishWorkThreadInput, WorkThreadFinishInspection, WorkspaceDeleteInspection } from "../../shared/work-thread-finish";
 import type { WorkspaceGitBaseline, WorkspaceChangeRecord, WorkspaceChangeInspection } from "../../shared/workspace-changes";
-import { finishWorkThreadSchema } from "../../shared/contract";
+import { finishWorkThreadSchema, resumeCodexSessionSchema } from "../../shared/contract";
+import { codexResumeUnavailable } from "../../shared/codex-session";
 import { createWorkspaceMergeRequestSchema } from "../../shared/contract";
 import type { CreateWorkspaceMergeRequestInput, WorkspaceMergeRequest, WorkspaceMergeRequestResult, WorkspaceMergeRequestOperation, GitMergeRequestPreparation } from "../../shared/merge-request";
 import type { SaveGitHostingConnectionInput, BindGitHostingConnectionInput, GitHostingConnection } from "../../shared/git-hosting";
@@ -27,6 +28,7 @@ import type {
   BrowseDirectoryInput,
   CreateSessionResult,
   CreateSessionInput,
+  ResumeCodexSessionInput,
   CreateWorkThreadInput,
   CreateWorkspaceInput,
   WorkspaceLinkInput,
@@ -133,6 +135,7 @@ export class WorkspaceService extends EventEmitter {
   private readonly deletingWorkspaceIds = new Set<string>();
   private readonly pendingFileNavigations = new Map<string, symbol>();
   private readonly pendingSessionCreations = new Map<string, Promise<CreateSessionResult>>();
+  private readonly pendingCodexResumes = new Map<string, Promise<CreateSessionResult>>();
   private readonly pendingTmuxOpens = new Map<string, Promise<void>>();
   private readonly pendingMergeRequests = new Map<string, Promise<WorkspaceMergeRequestResult>>();
   private readonly mergeRequestOperations = new Map<string, WorkspaceMergeRequestOperation>();
@@ -1071,10 +1074,43 @@ export class WorkspaceService extends EventEmitter {
     return creation;
   }
 
-  private async createSessionOnce(input: CreateSessionInput): Promise<CreateSessionResult> {
+  resumeCodexSession(raw: ResumeCodexSessionInput): Promise<CreateSessionResult> {
+    const input = resumeCodexSessionSchema.parse(raw);
+    const key = JSON.stringify([input.workThreadId, input.projectId, input.deviceId, input.codexSessionId]);
+    const pending = this.pendingCodexResumes.get(key);
+    if (pending) return pending;
+    const creation = this.resumeCodexSessionOnce(input).finally(() => {
+      if (this.pendingCodexResumes.get(key) === creation) this.pendingCodexResumes.delete(key);
+    });
+    this.pendingCodexResumes.set(key, creation);
+    return creation;
+  }
+
+  private async resumeCodexSessionOnce(input: ResumeCodexSessionInput): Promise<CreateSessionResult> {
+    const snapshot = this.snapshot();
+    const record = snapshot.workThreads.find((item) => item.id === input.workThreadId)?.codexSessions?.find((item) =>
+      item.projectId === input.projectId && item.deviceId === input.deviceId && item.codexSessionId === input.codexSessionId);
+    if (!record) throw new Error("Codex session record not found in this Work Thread.");
+    const unavailable = codexResumeUnavailable(snapshot, input.workThreadId, record);
+    if (unavailable) throw new Error(unavailable);
+    this.assertThreadNotFinishing(input.workThreadId);
+    if (this.deletingWorkspaceIds.has(record.workspaceId)) throw new Error("Workspace deletion is already in progress.");
+    const { path: cwd } = await this.browseDirectory({ deviceId: record.deviceId, path: record.cwd });
+    return this.createSessionOnce({ workspaceId: record.workspaceId, name: `Codex · ${record.codexSessionId.slice(0, 8)}` }, { input, cwd });
+  }
+
+  private async createSessionOnce(input: CreateSessionInput, codexResume?: { input: ResumeCodexSessionInput; cwd: string }): Promise<CreateSessionResult> {
     if (input.kind && input.kind !== "shell") throw new Error("Only shell terminal sessions are supported");
     const snapshot = this.snapshot();
     const workspace = this.workspace(snapshot, input.workspaceId);
+    if (codexResume) {
+      const record = snapshot.workThreads.find((item) => item.id === codexResume.input.workThreadId)?.codexSessions?.find((item) =>
+        item.projectId === codexResume.input.projectId && item.deviceId === codexResume.input.deviceId && item.codexSessionId === codexResume.input.codexSessionId);
+      if (!record || record.workspaceId !== workspace.id) throw new Error("Codex session record is no longer available.");
+      const unavailable = codexResumeUnavailable(snapshot, codexResume.input.workThreadId, record);
+      if (unavailable) throw new Error(unavailable);
+      if (this.deletingWorkspaceIds.has(workspace.id)) throw new Error("Workspace deletion is already in progress.");
+    }
     if (workspace.status !== "ready") throw new Error("Workspace is not ready");
     if (workspace.workThreadId) this.assertThreadNotFinishing(workspace.workThreadId);
     const device = this.device(snapshot, workspace.deviceId);
@@ -1083,7 +1119,7 @@ export class WorkspaceService extends EventEmitter {
     const preset = input.terminalPresetId ? device.terminalPresets?.find((item) => item.id === input.terminalPresetId) : undefined;
     if (input.terminalPresetId && !preset) throw new Error("Custom terminal entry does not exist on this workspace’s device");
     if (preset && input.kind && input.kind !== "shell") throw new Error("Custom terminals must use a shell");
-    const cwd = preset ? (await this.browseDirectory({ deviceId: device.id, path: preset.path })).path : workspace.path;
+    const cwd = codexResume?.cwd ?? (preset ? (await this.browseDirectory({ deviceId: device.id, path: preset.path })).path : workspace.path);
     const kind = "shell";
     const timestamp = now();
     const sessionId = id("session");
@@ -1102,7 +1138,7 @@ export class WorkspaceService extends EventEmitter {
     this.startingSessionIds.add(session.id);
     let pid: number;
     try {
-      pid = this.terminals.create(session, workspace, device, connection);
+      pid = this.terminals.create(session, workspace, device, connection, codexResume?.input.codexSessionId);
     } catch (error) {
       this.startingSessionIds.delete(session.id);
       this.exitsDuringSessionStart.delete(session.id);
@@ -1113,6 +1149,11 @@ export class WorkspaceService extends EventEmitter {
       await this.store.update((draft) => {
         if (workspace.workThreadId) this.assertThreadNotFinishing(workspace.workThreadId);
         this.workspace(draft, workspace.id);
+        if (codexResume) {
+          const thread = draft.workThreads.find((item) => item.id === codexResume.input.workThreadId);
+          if (thread?.status !== "active") throw new Error("Restore this Work Thread before resuming a Codex session.");
+          if (this.deletingWorkspaceIds.has(workspace.id)) throw new Error("Workspace deletion is already in progress.");
+        }
         created = { ...session, pid };
         created.order = this.nextSessionOrder(draft, workspace.id);
         draft.sessions.push(created);

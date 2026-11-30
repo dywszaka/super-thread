@@ -62,8 +62,15 @@ def install():
                 content += 'ZDOTDIR="$SUPERTHREAD_ZSH_DIR"\n'
             atomic(zsh_dir / name, content)
 
-def bootstrap(token):
+def bootstrap(token, command=None):
     shell = os.environ.get("SHELL", "/bin/sh")
+    def start_shell(recording=False):
+        if not command:
+            os.execv(shell, [shell, "-l"])
+        # Zsh's login startup restores the user's ZDOTDIR. Reapply our wrapper
+        # for the ordinary shell after the one-shot command finishes.
+        after = 'export ZDOTDIR="$SUPERTHREAD_ZSH_DIR"; ' if recording and Path(shell).name == "zsh" else ""
+        os.execv(shell, [shell, "-lic", command + "\n" + after + "exec " + shlex.quote(shell) + " -l"])
     try:
         install()
         name = Path(shell).name
@@ -77,14 +84,14 @@ def bootstrap(token):
             os.environ["SUPERTHREAD_USER_ZDOTDIR"] = os.environ.get("ZDOTDIR", str(Path.home()))
             os.environ["SUPERTHREAD_ZSH_DIR"] = str(ROOT / "zsh")
             os.environ["ZDOTDIR"] = str(ROOT / "zsh")
-            os.execv(shell, [shell, "-l"])
+            start_shell(True)
         # Import just this function, keeping Bash's genuine login-shell startup
         # and avoiding sourcing .bashrc twice via a user's .bash_profile.
         os.environ["BASH_FUNC_codex%%"] = '() { command "$SUPERTHREAD_PYTHON" "$SUPERTHREAD_COLLECTOR" launch "$@"; }'
-        os.execv(shell, [shell, "-l"])
+        start_shell(True)
     except Exception as error:
         print("[SuperThread] Codex recording unavailable: " + str(error), file=sys.stderr)
-        os.execv(shell, [shell, "-l"])
+        start_shell()
 
 def launch(args):
     # Shell startup may select a custom CODEX_HOME after Terminal bootstrap.
@@ -175,7 +182,7 @@ if __name__ == "__main__":
         install()
         print("Installed. Open a new Terminal and run codex to record while keeping desktop sharing. Explicit --no-daemon recording requires trusted SuperThread hooks in Codex /hooks.")
     elif mode == "bootstrap":
-        bootstrap(sys.argv[2])
+        bootstrap(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
     elif mode == "launch":
         sys.exit(launch(sys.argv[2:]) or 0)
     elif mode == "hook":

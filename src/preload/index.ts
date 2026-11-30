@@ -118,6 +118,7 @@ const bridge: DesktopBridge = {
     return () => ipcRenderer.removeListener(channels.gitHostingChanged, wrapped);
   },
   createSession: (input) => ipcRenderer.invoke(channels.createSession, input),
+  resumeCodexSession: (input) => ipcRenderer.invoke(channels.resumeCodexSession, input),
   saveTerminalPreset: (input) => ipcRenderer.invoke(channels.saveTerminalPreset, input),
   deleteTerminalPreset: (input) => ipcRenderer.invoke(channels.deleteTerminalPreset, input),
   setFocusMode: (enabled) => ipcRenderer.send(channels.setFocusMode, enabled),

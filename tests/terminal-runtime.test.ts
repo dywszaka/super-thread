@@ -63,6 +63,26 @@ test("runtime refuses removed managed kinds before spawning", () => {
   assert.equal(spawns, 0);
 });
 
+test("Codex resume launches once through the login shell on the existing SSH connection", () => {
+  const terminal = fakePty();
+  const spawns: string[][] = [];
+  const runtime = new TerminalRuntime(undefined, (_program, args) => {
+    spawns.push(args as string[]);
+    return terminal.instance;
+  });
+  runtime.create(session, workspace, device, connection, "recorded-session");
+  assert.equal(spawns.length, 1);
+  assert.match(spawns[0]!.at(-1)!, /codex resume/);
+  assert.match(spawns[0]!.at(-1)!, /recorded-session/);
+  assert.match(spawns[0]!.at(-1)!, /-lic/);
+  assert.match(spawns[0]!.at(-1)!, /^cd '\/tmp\/demo worktree'/);
+  assert.deepEqual(terminal.input, [], "Startup must not race input against shell/SSH initialization");
+  runtime.attach(session.id);
+  runtime.resize(session.id, 80, 24);
+  assert.equal(spawns.length, 1);
+  runtime.kill(session.id);
+});
+
 test("enabled SSH terminals capture only their own metadata on the existing PTY without activity probes", (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
   const terminal = fakePty();

@@ -98,6 +98,13 @@ export interface CodexSessionRecord {
 
 export interface SetDeviceCodexRecordingInput { deviceId: string; enabled: boolean; }
 
+export interface ResumeCodexSessionInput {
+  workThreadId: string;
+  projectId: string;
+  deviceId: string;
+  codexSessionId: string;
+}
+
 /** Reusable shell launch configuration owned by a device. */
 export interface TerminalPreset {
   id: string;
