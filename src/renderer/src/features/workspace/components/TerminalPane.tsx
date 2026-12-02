@@ -154,6 +154,8 @@ export function TerminalPane({ snapshot, workspace, visible }: { snapshot: AppSn
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState("");
   const [resumingId, setResumingId] = useState<string | null>(null);
+  const resumingRef = useRef(false);
+  const wasVisible = useRef(false);
   const [createMenu, setCreateMenu] = useState(false);
   const [customDialog, setCustomDialog] = useState(false);
   const [fileDialog, setFileDialog] = useState<{ previewId?: string; initialDirectory?: string } | null>(null);
@@ -277,12 +279,22 @@ export function TerminalPane({ snapshot, workspace, visible }: { snapshot: AppSn
       if (action === "close-tab" && !document.querySelector(".dialog-overlay")) void close(active.id);
     });
   }, [shortcutsEnabled, active?.id, close]);
-  const resume = async (sessionId: string): Promise<void> => {
+  const resume = useCallback(async (sessionId: string): Promise<void> => {
+    if (resumingRef.current) return;
+    resumingRef.current = true;
     setResumingId(sessionId);
     try { await window.desktop.resumeSession(sessionId); }
     catch (error) { toast.error(error instanceof Error ? error.message : String(error)); }
-    finally { setResumingId(null); }
-  };
+    finally { resumingRef.current = false; setResumingId(null); }
+  }, []);
+  useEffect(() => {
+    const entering = visible && !wasVisible.current;
+    wasVisible.current = visible;
+    if (!entering) return;
+    const session = sessions.find((item) => item.id === active?.id);
+    // Retry once per workspace visit, never in a loop after an exit or restore failure.
+    if (session?.status === "exited" || session?.status === "restore-failed") void resume(session.id);
+  }, [visible, active?.id, sessions, resume]);
   const beginRename = (session: Session): void => {
     setEditingId(session.id);
     setDraftName(session.name);

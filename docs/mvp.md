@@ -1055,6 +1055,8 @@ Desktop Runtime 启动时必须核对持久化 Session 与真实 runtime 状态�
 
 Session 进入 `exited` 或 `restore-failed` 状态后，Terminal 页面中央提供 Resume 操作。Resume 保留原 Session 的 id、名称与标签页，在记录的 cwd 或 Workspace 路径中重新启动 PTY，并将 Session 状态更新为 `running`；它不承诺恢复已经退出的 shell 进程内存或历史终端缓冲。
 
+切入 Workspace 时，若当前显示的 Terminal 为 `exited` 或 `restore-failed`，自动调用同一 Resume 流程，无需点击。每次进入只自动尝试一次；失败后保留错误和手动 Resume，再次离开并返回时可重新自动尝试。后台 Workspace、未选中的 Terminal、Browser 和 File Preview 不触发恢复；停留期间的进程退出也不触发循环重启，同一 Workspace 恢复进行中不重复提交。
+
 Remote Session 的交互式 SSH 连接必须配置连接超时和 server keepalive。SSH 在 Session 创建、恢复或网络中断时退出，即使退出发生在持久化启动状态之前，也必须把原 Session 记录为 `exited` 并显示 Resume；不得遗留没有真实 PTY 的 `running` 状态。Resume 必须复用原 Session metadata。iTerm 中的远程 tmux 连接使用相同的连接超时与 server keepalive 参数。
 
 退出整个应用时，如果存在本地忙碌 Session 或活动未知的远程连接，主进程必须展示确认提醒并列出这些 Session，避免关闭无法判断忙闲的远程工作。本地已知空闲 Session 不触发提醒。macOS 上只关闭窗口不触发该提醒，窗口关闭期间 PTY 和已经建立的 SSH 隧道继续存活并可重新附着，但不得不断创建新的 SSH。窗口关闭时取消待执行的隧道重试，禁止断线或系统唤醒触发后台重连；重新打开窗口后只恢复已断开的隧道，保留健康连接。原连接上的 keepalive 不创建新 SSH 进程或 shell。
