@@ -41,6 +41,7 @@ This file is the concise navigation guide for coding agents working in SuperThre
 - Implement tests or proportionate manual verification for the affected behavior.
 - Run the relevant commands below before reporting completion.
 - After code changes are implemented and tests or verification pass, create a self-contained git commit for that change set before reporting completion or moving on.
+- After every commit, push the current branch to its remote by default unless the user explicitly asks not to push. If no upstream is configured, set one when pushing; if the push fails, report the failure without force-pushing.
 - Do not include unrelated staged or unstaged user changes in an agent-created commit.
 
 ## Commands
