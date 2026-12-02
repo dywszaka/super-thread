@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRightLeft, FolderGit2, Laptop, Pencil, Plus, RefreshCw, Server, TerminalSquare, Trash2 } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import type { AppSnapshot, Device, DeviceConnection, SshTunnelConfig, SshTunnelRuntime } from "@/shared/domain";
 import { useWorkbenchStore } from "../../../state/workbench-store";
@@ -8,7 +8,7 @@ import { Field, Modal } from "./Modal";
 import { sameTunnel, tunnelConflicts } from "@/shared/ssh-tunnels";
 import { SshTunnelFields, TunnelMapping, TunnelStatus } from "./SshTunnelFields";
 import { SidebarReopenButton } from "./Sidebar";
-import { CodexRecordingField } from "./CodexRecordingField";
+import { CodexRecordingField, CodexRecordingHelp } from "./CodexRecordingField";
 
 const cleanError = (error: unknown): string => error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': /, "") : String(error);
 
@@ -19,6 +19,7 @@ export function DeviceList({ snapshot }: { snapshot: AppSnapshot }): React.React
   const [checking, setChecking] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const recordingHelpId = useId();
   const editing = snapshot.devices.find((device) => device.id === editingId && device.type === "remote");
   const editingConnection = snapshot.connections.find((connection) => connection.deviceId === editingId);
 
@@ -59,6 +60,7 @@ export function DeviceList({ snapshot }: { snapshot: AppSnapshot }): React.React
           <span><i className="status-dot online" /><strong>{snapshot.devices.filter((device) => device.status === "online").length}</strong> online</span>
           <span><i className="status-dot offline" /><strong>{snapshot.devices.filter((device) => device.status === "offline").length}</strong> offline</span>
         </div>
+        <div className="device-recording-help"><CodexRecordingHelp id={recordingHelpId} /></div>
         <div className="device-cards">
           {snapshot.devices.map((device) => {
             const connection = snapshot.connections.find((item) => item.deviceId === device.id);
@@ -76,7 +78,7 @@ export function DeviceList({ snapshot }: { snapshot: AppSnapshot }): React.React
                   <code>{address}</code>
                   <div className="device-usage"><span><FolderGit2 size={12} /> {checkouts.length} {checkouts.length === 1 ? "project checkout" : "project checkouts"}</span><span><TerminalSquare size={12} /> {workspaces.length} {workspaces.length === 1 ? "workspace" : "workspaces"}</span>{device.type === "remote" && <span><ArrowRightLeft size={12} /> {connection?.config.tunnels?.length ?? 0} {(connection?.config.tunnels?.length ?? 0) === 1 ? "tunnel" : "tunnels"}</span>}</div>
                   {device.type === "remote" && <DeviceTunnels connection={connection} runtimes={runtimes} />}
-                  <DeviceCodexRecording key={device.id} device={device} />
+                  <DeviceCodexRecording key={device.id} device={device} helpId={recordingHelpId} />
                 </div>
                 <div className="device-card-actions">
                   {device.type === "remote" && <button className="button" disabled={busy} onClick={() => setEditingId(device.id)}><Pencil size={13} /> Edit</button>}
@@ -92,30 +94,42 @@ export function DeviceList({ snapshot }: { snapshot: AppSnapshot }): React.React
   );
 }
 
-function DeviceCodexRecording({ device }: { device: Device }): React.ReactNode {
+function DeviceCodexRecording({ device, helpId }: { device: Device; helpId: string }): React.ReactNode {
   const client = useQueryClient();
+  const form = useRef<HTMLFormElement>(null);
+  const restoreToggleFocus = useRef(false);
   const [enabled, setEnabled] = useState(device.codexRecordingEnabled === true);
   const [busy, setBusy] = useState(false);
+  const changed = enabled !== !!device.codexRecordingEnabled;
+  const setupError = device.codexRecordingEnabled && device.codexRecordingSetup?.status === "error" ? device.codexRecordingSetup.message : null;
   useEffect(() => setEnabled(device.codexRecordingEnabled === true), [device.codexRecordingEnabled]);
+  useEffect(() => {
+    if (!busy && restoreToggleFocus.current) {
+      form.current?.querySelector<HTMLInputElement>("input")?.focus();
+      restoreToggleFocus.current = false;
+    }
+  }, [busy]);
   const save = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
     setBusy(true);
     try {
       await window.desktop.setDeviceCodexRecording({ deviceId: device.id, enabled });
       await client.invalidateQueries({ queryKey: ["snapshot"] });
+      restoreToggleFocus.current = !enabled;
       toast.success("Codex recording settings saved");
     } catch (error) { toast.error(cleanError(error)); }
     finally { setBusy(false); }
   };
-  return <form className="device-codex-recording" aria-label={`${device.name} Codex recording`} onSubmit={save}>
-    <CodexRecordingField enabled={enabled} onChange={setEnabled} disabled={busy} />
-    {device.codexRecordingEnabled && <p className={device.codexRecordingSetup?.status === "error" ? "field-error" : ""} role="status">{device.codexRecordingSetup?.status === "error" ? `Setup failed: ${device.codexRecordingSetup.message}` : device.codexRecordingSetup?.status === "installed" ? "Collector installed · Open a new terminal and run codex to record shared sessions." : "Collector will be installed when a new terminal opens."}</p>}
-    <button className="button" type="submit" disabled={busy}>{busy ? "Saving…" : enabled === !!device.codexRecordingEnabled && enabled ? "Reinstall collector" : "Save recording setting"}</button>
+  return <form ref={form} className="device-codex-recording" aria-label={`${device.name} Codex recording`} onSubmit={save}>
+    <CodexRecordingField enabled={enabled} onChange={setEnabled} disabled={busy} helpId={helpId} />
+    <span className="device-recording-status" role="status">{changed ? "Unsaved changes" : !device.codexRecordingEnabled ? "Off" : setupError ? "Setup failed" : device.codexRecordingSetup?.status === "installed" ? "Collector installed" : "Installs on next terminal"}</span>
+    {(changed || device.codexRecordingEnabled) && <button className="button" type="submit" disabled={busy}>{busy ? "Saving…" : changed ? "Save recording setting" : "Reinstall collector"}</button>}
+    {setupError && <p className="field-error" role="status">{setupError}</p>}
   </form>;
 }
 
 function DeviceTunnels({ connection, runtimes }: { connection?: DeviceConnection; runtimes: SshTunnelRuntime[] }): React.ReactNode {
-  const tunnels = connection?.config.tunnels ?? [];
+  const tunnels = [...(connection?.config.tunnels ?? [])].sort((a, b) => a.sourcePort - b.sourcePort || a.direction.localeCompare(b.direction));
   if (!tunnels.length) return null;
   const active = runtimes.filter((item) => item.deviceId === connection?.deviceId && item.status === "active").length;
   const retrying = runtimes.filter((item) => item.deviceId === connection?.deviceId && item.status === "retrying").length;

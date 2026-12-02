@@ -934,6 +934,8 @@ SSH 活动查询，不创建 PID 探测文件，不读取 Codex index，也不�
 
 Device 增加 `codexRecordingEnabled` 配置，界面标签为「启用 Codex 会话记录」。新 Device（含首次安装创建的本机 Device）默认开启；旧 Device 缺失该字段时保持关闭，不回填、不读取历史 Codex ID 或记录。已有 Device 可以在 Devices 页勾选并保存；远程 Device 的新增、编辑配置也提供开关。关闭立即停止保存新观察，已有记录继续保留；开启后需新建或重新启动内嵌 Terminal 才能加载集成。
 
+All devices 中，每台设备以紧凑的一行展示记录开关、简短安装状态和操作，空间不足时换行；仅有未保存更改时显示 Save recording setting，已开启且无更改时提供 Reinstall collector。通用使用方式、依赖及可选 `/hooks` 信任说明在页面集中展示一次，默认折叠，安装失败详情直接显示在对应设备卡片内。新增/编辑设备表单的通用说明也默认折叠。
+
 新增/开启时通过该 Device 已有的执行方式自动部署 Python 3 采集脚本到 `~/.superthread/integrations/codex/`，不需要 root。仅合并 `$CODEX_HOME/hooks.json`（默认 `~/.codex/hooks.json`）中的 SuperThread `SessionStart` / `UserPromptSubmit` 命令，保留其他 Hook，修改前备份。安装幂等、原子写入，格式无效时保留原文件并显示错误。安装失败不阻止保存 Device 或使用普通 Terminal；Devices 提供错误详情及 Reinstall collector 重试。安装成功只表示文件已安装，不宣称 Hook 已受信任；用户需要在 Codex `/hooks` 首次确认信任，SuperThread 不绕过信任检查。
 
 仅覆盖 WorkThread 下的本机/SSH 内嵌 bash、zsh Terminal，不覆盖 iTerm、tmux 或其他 shell。直接运行 `codex` 时，集成不添加 `--no-daemon`，而是在设备用户私有的临时目录中为本次启动建立 Unix socket 转发层，通过 Codex 自带的 `app-server proxy` 连接原共享 daemon；CLI 增加指向该转发层的 `--remote unix://…`，原有参数继续传递。新会话必须显式通过 `--cd` 传入本次终端实际 cwd，不能使用 daemon 的默认目录；用户明确指定的 `-C` / `--cd` 优先，其中相对路径按终端 cwd 转为绝对路径。resume/fork 未明确指定目录时不注入默认 `--cd`，保留已有会话的目录选择。缺少 daemon 时使用其官方 start 命令启动，不另建隔离 daemon，不停止或重启既有 daemon。原 WebSocket 握手、协议字节、请求和通知原样转发，运行会话仍能被连接同一设备服务的本地 Codex 发现与接管。共享模式不依赖 Hook 信任或 daemon 继承的环境，不新建网络监听、SSH 连接或周期查询。
@@ -1416,7 +1418,7 @@ interface DeviceConnection {
 
 Tunnel 配置属于持久连接配置，但 SSH tunnel 进程、PID、重试次数和连接状态都属于 runtime state。Desktop Runtime 使用 `ssh -N`、keepalive 与 `ExitOnForwardFailure` 维护每条映射独立的 tunnel 进程；有窗口打开时，断网或 SSH 退出后按指数退避自动重连，macOS 从睡眠恢复时重建连接；所有窗口关闭后暂停重试与唤醒重连，重新打开窗口时恢复已断开的隧道；应用退出时终止 tunnel 进程。
 
-Device 页默认折叠 tunnel 明细，显示 active 数量及端口预览；展开可查看每条映射的方向、源端口、目标与实时状态。编辑时既有映射以摘要行展示，每次只展开一条；新增映射置顶、自动展开并聚焦端口，不需要滚动到底部。最多 32 条映射。
+Device 页默认折叠 tunnel 明细，显示 active 数量及端口预览；端口预览和展开明细统一按源端口（监听端口）数字升序排列，同端口时 Local 在 Remote 前，仅影响展示，不改写已保存配置。展开可查看每条映射的方向、源端口、目标与实时状态。编辑时既有映射以摘要行展示，每次只展开一条；新增映射置顶、自动展开并聚焦端口，不需要滚动到底部。最多 32 条映射。
 
 保存配置后立即自动连接，无需 Check connections；后者只检查 SSH 可达性，不代表 tunnel 生效。未保存映射标记 Unsaved，运行态区分 Connecting、Active、Retrying 与 Paused。只有 SSH 已确认监听建立后才显示 Active；反向映射等待服务端确认。Active 不代表目标应用已启动或应用请求一定成功。失败时显示 SSH 错误并自动退避重试，状态经独立 typed IPC 实时更新，不写入持久快照。未修改的映射在保存时保持原连接，单条映射失败不影响其他映射。
 

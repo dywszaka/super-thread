@@ -2218,14 +2218,28 @@ input, textarea, [contenteditable="true"], .selectable {
   accent-color: var(--primary);
 }
 .codex-recording-toggle:has(input:disabled) { cursor: not-allowed; opacity: .6; }
-.codex-recording-field p, .device-codex-recording p, .codex-session-hint {
+.codex-recording-help, .device-recording-status, .device-codex-recording p, .codex-session-hint {
   margin: 0 0 var(--space-2);
   font-size: var(--text-xs);
   color: var(--muted-foreground);
   overflow-wrap: anywhere;
 }
-.device-codex-recording { margin-top: var(--space-2); min-width: 0; }
-.device-codex-recording .field-error { color: var(--danger); }
+.codex-recording-help > summary { width: fit-content; cursor: pointer; line-height: 2; }
+.codex-recording-help p { margin: var(--space-2) 0 0; }
+.codex-recording-help code { font-family: var(--font-mono); }
+.device-recording-help { max-width: 960px; margin-bottom: var(--space-3); }
+.device-codex-recording {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  margin-top: var(--space-2);
+  min-width: 0;
+}
+.device-codex-recording .codex-recording-toggle { font-size: var(--text-control); }
+.device-codex-recording .device-recording-status { margin: 0; }
+.device-codex-recording .button { font-size: var(--text-xs); }
+.device-codex-recording .field-error { flex-basis: 100%; margin: 0; color: var(--danger); }
 .codex-sessions-panel { flex: 1; min-height: 0; min-width: 0; overflow: auto; }
 .codex-session-list { padding: var(--space-4); overflow-wrap: anywhere; }
 .codex-project-group { margin-top: var(--space-6); }
