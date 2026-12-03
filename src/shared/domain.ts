@@ -173,6 +173,8 @@ export interface DirectoryListing {
 
 export interface Workspace {
   id: string;
+  /** Missing in older snapshots means unpinned. */
+  pinned?: boolean;
   name: string;
   workThreadId?: string;
   projectId: string;
@@ -318,6 +320,11 @@ export interface ReorderWorkThreadsInput {
   id: string;
   targetId: string;
   placement: "before" | "after";
+}
+
+export interface SetWorkspacePinnedInput {
+  id: string;
+  pinned: boolean;
 }
 
 export interface SetWorkThreadPinnedInput {

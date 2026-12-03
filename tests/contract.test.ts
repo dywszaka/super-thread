@@ -24,7 +24,7 @@ test("settings allow empty templates and reject invalid or unordered reminder th
   assert.equal(appSettingsSchema.safeParse({ ...defaults, workThreadTemplate: "x".repeat(MAX_WORK_THREAD_DOCUMENT_LENGTH + 1) }).success, false);
   assert.equal(appSettingsSchema.safeParse({ ...defaults, unexpected: true }).success, false);
 });
-import { reorderWorkThreadsSchema, addProjectSchema, addRemoteDeviceSchema, browseDirectorySchema, createSessionSchema, createWorkspaceSchema, renameSessionSchema, renameWorkThreadSchema, renameWorkspaceSchema, reorderSessionsSchema, setupProjectSchema, updateProjectSchema, updateRemoteDeviceSchema } from "../src/shared/contract";
+import { setWorkspacePinnedSchema, reorderWorkThreadsSchema, addProjectSchema, addRemoteDeviceSchema, browseDirectorySchema, createSessionSchema, createWorkspaceSchema, renameSessionSchema, renameWorkThreadSchema, renameWorkspaceSchema, reorderSessionsSchema, setupProjectSchema, updateProjectSchema, updateRemoteDeviceSchema } from "../src/shared/contract";
 
 test("AddProject import and clone require a selected device at the contract boundary", () => {
   assert.equal(addProjectSchema.safeParse({ projectCode: "demo", mode: "import", deviceId: "dev_remote", path: "/srv/demo" }).success, true);
@@ -167,4 +167,12 @@ test("project mutations require a safe project code at the IPC boundary", () => 
   }
   assert.equal(addProjectSchema.parse({ ...input, projectCode: " demo-core " }).projectCode, "demo-core");
   assert.equal(updateProjectSchema.parse({ id: "project", name: "Demo", code: "demo.core-2" }).code, "demo.core-2");
+});
+
+
+test("workspace pin IPC accepts only an ID and a real boolean", () => {
+  for (const pinned of [true, false]) assert.deepEqual(setWorkspacePinnedSchema.parse({ id: "workspace", pinned }), { id: "workspace", pinned });
+  for (const input of [{ id: "", pinned: true }, { id: "workspace" }, { id: "workspace", pinned: "true" }, { id: "workspace", pinned: true, path: "/tmp/other" }]) {
+    assert.equal(setWorkspacePinnedSchema.safeParse(input).success, false);
+  }
 });

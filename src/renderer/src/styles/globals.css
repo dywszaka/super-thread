@@ -489,6 +489,10 @@ input, textarea, [contenteditable="true"], .selectable {
   margin: var(--space-3) var(--space-2);
 }
 
+#sidebar-pinned > .workspace-tree-row {
+  padding-inline-start: 24px;
+}
+
 .thread-list {
   gap: 1px;
 }
@@ -550,7 +554,6 @@ input, textarea, [contenteditable="true"], .selectable {
 }
 
 .thread-row.contains-current .thread-scope > svg,
-.thread-row.contains-current .thread-pinned-indicator,
 .workspace-tree-row.selected > svg {
   color: inherit;
 }
@@ -583,16 +586,6 @@ input, textarea, [contenteditable="true"], .selectable {
 
 .thread-scope > svg {
   flex: none;
-}
-
-.thread-pinned-indicator {
-  width: 14px;
-  height: 14px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border-radius: 4px;
-  color: var(--muted-foreground);
 }
 
 .thread-scope em {

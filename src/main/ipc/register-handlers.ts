@@ -34,6 +34,7 @@ import {
   createWorkspaceMergeRequestSchema,
   saveGitHostingConnectionSchema, bindGitHostingConnectionSchema,
   setWorkThreadPinnedSchema,
+  setWorkspacePinnedSchema,
   setWorkThreadTypeSchema,
   reorderWorkThreadsSchema,
   saveWorkThreadDocumentSchema,
@@ -141,6 +142,7 @@ export function registerIpcHandlers(service: WorkspaceService, finishDocumentClo
   handle(channels.renameWorkThread, (_event, input) => service.renameWorkThread(renameWorkThreadSchema.parse(input)));
   handle(channels.saveWorkThreadDocument, (_event, input) => service.saveWorkThreadDocument(saveWorkThreadDocumentSchema.parse(input)));
   handle(channels.reorderWorkThreads, (_event, input) => service.reorderWorkThreads(reorderWorkThreadsSchema.parse(input)));
+  handle(channels.setWorkspacePinned, (_event, input) => service.setWorkspacePinned(setWorkspacePinnedSchema.parse(input)));
   handle(channels.setWorkThreadPinned, (_event, input) => service.setWorkThreadPinned(setWorkThreadPinnedSchema.parse(input)));
   handle(channels.setWorkThreadType, (_event, input) => service.setWorkThreadType(setWorkThreadTypeSchema.parse(input)));
   handle(channels.inspectWorkThreadFinish, (_event, id) => service.inspectWorkThreadFinish(sessionIdSchema.parse(id)));

@@ -842,7 +842,7 @@ Workspace 概览采用图标、弹性上下文、活动信息、进入指示四�
 
 详情开关不动画改变布局宽度；文档容器通过 Web Animations API 在固定宽度下以 220ms 从右侧滑入，关闭时反向滑出。退出期间保持布局与编辑器挂载，并禁用交互及辅助技术访问；关闭立即 flush 草稿，动画 finished 后卸载详情、恢复列表滚动与焦点。快速重开反转同一动画时间线，窗口 resize 不重播入场，页面卸载时取消动画；动画结束时 transform 为 none，避免静态文字模糊。prefers-reduced-motion 时跳过动画并同步清理。标签关闭悬停、弹窗遮罩、控件阴影均通过theme token消费，保持原有终端与浮层视觉。
 
-侧栏使用固定标题栏、固定 All xxx 导航、可滚动的 Work Threads / Workspaces 与固定 Settings 四段 flex 布局。只有中间列表区域滚动，拖动排序的边缘自动滚动也限定在该区域。侧栏名称为 13px / 1.35 行高，辅助上下文为 12px / 1.25 行高；All xxx 行高 30px、线程行高 32px、双行 Workspace 最小高 42px，图标与名称间距 6px。保持 184px 最小宽度时的名称省略、时长与置顶标记可见。
+侧栏使用固定标题栏、固定 All xxx 导航、可滚动的 Pinned / Work Threads / Workspaces 与固定 Settings 四段 flex 布局。只有中间列表区域滚动，拖动排序的边缘自动滚动也限定在该区域。侧栏名称为 13px / 1.35 行高，辅助上下文为 12px / 1.25 行高；All xxx 行高 30px、线程行高 32px、双行 Workspace 最小高 42px，图标与名称间距 6px。保持 184px 最小宽度时的名称省略、时长与置顶标记可见。
 
 侧栏树只给当前打开的条目绘制 `--accent` 圆角背景，避免线程与其子工作区同时出现两块选中填充。Workspace 打开时父级线程使用透明背景，名称和图标使用正文色表达所属关系；线程文档打开时才绘制线程行的选中背景。选中的工作区图标继承正文色，辅助设备/项目信息保留次级文字色。当前条目带 `aria-current="page"`，hover、focus-visible、no-drag 与原有尺寸保持一致。
 
@@ -865,3 +865,5 @@ Work Thread 创建采用三步向导，复用 Modal 固定头尾与正文滚动�
 Work Thread 的 Finish 使用 Modal 确认，侧栏菜单、列表 More 与 active Doc 标题栏均可进入。正文逐项显示目录保留/删除后果、设备/项目、终端数量及风险，风险须通过文字清单和单项 force checkbox 表达；失败检查阻止提交。复用现有语义 token、no-drag、固定头尾和正文滚动布局。提交前可取消或刷新检查；运行中禁用关闭/重复提交；失败后刷新剩余项并清空 force 确认。需检查浅深色、880×560、多 Workspace 长列表、Doc 窄标题栏及取消不改变数据。
 
 Finish 正文开头使用原生 radio 与 fieldset/legend 选择 Completed（默认）/ Cancelled，随后为带可见 label 的可选多行 Note。关闭弹窗按钮使用 Go back，与取消结果区分；选择取消仍执行清理和归档。提交期间禁用字段；刷新及失败重试保留输入。Doc 顶部通过 details/summary 查看最近 Finish 记录，说明保留换行、长词换行并限制滚动高度，避免挤出正文；恢复后显示 Last finish。
+
+Pinned 复用现有侧栏 section、线程树与两行 Workspace 行，位于滚动区域最上方。线程使用 MessagesSquare、置顶独立 Workspace 使用 Layers3，图标不被通用 Pin 替代；可访问名称同时标明 Work thread / Workspace。两类条目从原区域移动到 Pinned，DOM 顺序与显示顺序一致；保留语义选中态、名称省略、设备/项目上下文和 no-drag。空态说明右键置顶，区域可通过键盘折叠；右键菜单提供取消置顶。

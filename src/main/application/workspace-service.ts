@@ -1,6 +1,6 @@
 import type { FinishWorkThreadInput, WorkThreadFinishInspection, WorkspaceDeleteInspection } from "../../shared/work-thread-finish";
 import type { WorkspaceGitBaseline, WorkspaceChangeRecord, WorkspaceChangeInspection } from "../../shared/workspace-changes";
-import { finishWorkThreadSchema, resumeCodexSessionSchema } from "../../shared/contract";
+import { finishWorkThreadSchema, resumeCodexSessionSchema, setWorkspacePinnedSchema } from "../../shared/contract";
 import { codexResumeUnavailable } from "../../shared/codex-session";
 import { createWorkspaceMergeRequestSchema } from "../../shared/contract";
 import type { CreateWorkspaceMergeRequestInput, WorkspaceMergeRequest, WorkspaceMergeRequestResult, WorkspaceMergeRequestOperation, GitMergeRequestPreparation } from "../../shared/merge-request";
@@ -46,6 +46,7 @@ import type {
   Session,
   SessionActivityStatus,
   SetWorkThreadPinnedInput,
+  SetWorkspacePinnedInput,
   SetWorkThreadTypeInput,
   ReorderWorkThreadsInput,
   SaveWorkThreadDocumentInput,
@@ -861,6 +862,18 @@ export class WorkspaceService extends EventEmitter {
         throw new Error(`A workspace named ${name} already exists on ${this.device(draft, workspace.deviceId).name}`);
       }
       Object.assign(workspace, { name, updatedAt: now() });
+    });
+    this.changed();
+  }
+
+  async setWorkspacePinned(raw: SetWorkspacePinnedInput): Promise<void> {
+    const input = setWorkspacePinnedSchema.parse(raw);
+    await this.store.update((draft) => {
+      const workspace = this.workspace(draft, input.id);
+      if (workspace.workThreadId !== undefined) throw new Error("Pin the work thread containing this workspace instead.");
+      if (Boolean(workspace.pinned) === input.pinned) return;
+      workspace.pinned = input.pinned;
+      workspace.updatedAt = now();
     });
     this.changed();
   }

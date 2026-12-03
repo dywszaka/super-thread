@@ -38,6 +38,7 @@ import type {
   RenameWorkspaceInput,
   RenameWorkThreadInput,
   SetWorkThreadPinnedInput,
+  SetWorkspacePinnedInput,
   SetWorkThreadTypeInput,
   ReorderWorkThreadsInput,
   SaveWorkThreadDocumentInput,
@@ -100,6 +101,7 @@ export const channels = {
   workThreadCreationChanged: "work-thread:creation-changed",
   renameWorkThread: "work-thread:rename",
   setWorkThreadPinned: "work-thread:set-pinned",
+  setWorkspacePinned: "workspace:set-pinned",
   reorderWorkThreads: "work-thread:reorder",
   saveWorkThreadDocument: "work-thread:save-document",
   archiveWorkThread: "work-thread:archive",
@@ -280,6 +282,11 @@ export const reorderWorkThreadsSchema = z.object({
   id: z.string().min(1),
   targetId: z.string().min(1),
   placement: z.enum(["before", "after"])
+}).strict();
+
+export const setWorkspacePinnedSchema = z.object({
+  id: z.string().min(1),
+  pinned: z.boolean()
 }).strict();
 
 export const setWorkThreadPinnedSchema = z.object({
@@ -465,6 +472,7 @@ export interface DesktopBridge {
   renameWorkThread(input: RenameWorkThreadInput): Promise<void>;
   saveWorkThreadDocument(input: SaveWorkThreadDocumentInput): Promise<void>;
   setWorkThreadPinned(input: SetWorkThreadPinnedInput): Promise<void>;
+  setWorkspacePinned(input: SetWorkspacePinnedInput): Promise<void>;
   setWorkThreadType(input: SetWorkThreadTypeInput): Promise<void>;
   reorderWorkThreads(input: ReorderWorkThreadsInput): Promise<void>;
   inspectWorkThreadFinish(id: string): Promise<WorkThreadFinishInspection>;

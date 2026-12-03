@@ -1,6 +1,6 @@
 # Workspace Runtime MVP Spec
 
-界面外观跟随系统浅色/深色模式，参考 Codex 使用中性灰层次、柔和边界与圆角选中态。正文为 14px，侧栏导航为 13px，文档为 16px / 1.75 行高，阅读区域最大宽度 840px；工作区工具栏保持紧凑尺寸。侧栏上方 All xxx 导航固定，下方 Work Threads 与 Workspaces 共用独立滚动区域，Settings 固定在底部。完整颜色与尺寸规范见 `docs/mac-native-ui-framework.md` 第 15 节。
+界面外观跟随系统浅色/深色模式，参考 Codex 使用中性灰层次、柔和边界与圆角选中态。正文为 14px，侧栏导航为 13px，文档为 16px / 1.75 行高，阅读区域最大宽度 840px；工作区工具栏保持紧凑尺寸。侧栏上方 All xxx 导航固定，下方 Pinned、Work Threads 与 Workspaces 共用独立滚动区域，Settings 固定在底部。完整颜色与尺寸规范见 `docs/mac-native-ui-framework.md` 第 15 节。
 
 侧栏选中态只高亮当前打开的条目：打开 Workspace 时，仅工作区行使用圆角选中背景，父级 WorkThread 保持透明底色并加强名称与图标；打开线程文档时，才高亮线程行。当前条目提供 `aria-current="page"`，保留常规字重、键盘焦点环及独立的悬停反馈。
 
@@ -540,7 +540,9 @@ interface WorkThread {
 - 左侧 All todos 汇总所有 active 和 archived WorkThread 的全部 TODO，区分未完成与已完成、按日期分组并显示所属 WorkThread，可新增、编辑、完成、重新打开和删除；侧栏数字表示未完成总数。历史完成记录无时间限制。
 - TODO 随 WorkThread 归档、恢复及应用重启保留；永久删除 WorkThread 同时删除全部 TODO，确认文案须说明文档和 TODO 都将删除。旧快照升级至 schema 12 时为 WorkThread 补充空 TODO 列表，不改变既有文档与运行数据。
 - 关闭窗口前等待未完成的文档保存；保存失败时保留窗口和草稿。
-- WorkThread 置顶由用户手动设置，默认为非置顶；侧栏中置顶的排在前面；置顶与非置顶条目分别支持拖动调整组内顺序，拖动时显示插入位置，顺序本地持久化并在应用重启后恢复。尚未手动排序时保持创建顺序，新建条目追加到非置顶组末尾。聚焦条目后也可用 Option+↑/↓ 调整组内顺序。排序不改变置顶状态、文档更新时间或 All work threads 页的排序。在侧栏右键 WorkThread 可选择置顶或取消置顶。
+- WorkThread 置顶由用户手动设置，默认为非置顶；置顶条目移入侧栏独立 Pinned 区域，原 Work Threads 区域仅显示未置顶条目；置顶与非置顶条目分别支持拖动调整组内顺序，拖动时显示插入位置，顺序本地持久化并在应用重启后恢复。尚未手动排序时保持创建顺序，新建条目追加到非置顶组末尾。聚焦条目后也可用 Option+↑/↓ 调整组内顺序。排序不改变置顶状态、文档更新时间或 All work threads 页的排序。在侧栏右键 WorkThread 可选择置顶或取消置顶。
+- Pinned 位于 Work Threads / Workspaces 之前，可折叠并记住折叠状态。活跃置顶 WorkThread 在前，继续保留展开 Workspace、拖动及 Option+↑/↓ 组内排序，使用 MessagesSquare 图标；来自 Workspaces 的独立 Workspace 在后，按原列表顺序显示，使用 Layers3 图标并保留设备/项目上下文。原区域不重复显示置顶条目。右键独立 Workspace 可置顶/取消置顶，取消后回到 Workspaces；线程内 Workspace 随所属线程置顶，不单独置顶。空区域提供右键置顶提示。
+- Workspace 的可选 `pinned` 布尔字段随快照持久化，旧快照缺省为未置顶，无需迁移。`setWorkspacePinned({ id, pinned })` 经严格 IPC 校验并串行保存，只修改置顶状态及更新时间；删除 Workspace 自然清除置顶。置顶线程遵循 Work / Life 筛选，归档后隐藏、恢复后重新出现；独立 Workspace 不受类型筛选影响。
 - 侧栏缩到最小宽度时，菜单、WorkThread、Workspace 与 Project 名称在右侧 padding 内显示省略号，不能撑宽列表或贴到分隔边线；悬停名称可查看完整文字。
 - All work threads 页不显示置顶状态；提供 All / Active / Archived，默认 Active，均按文档更新时间从新到旧排序，未编辑过的文档使用 WorkThread 创建时间。All 将两种状态合并排序，且仅在 All 的每行显示 Active / Archived 标识。列表不提供 Terminal 或 Doc 按钮，点击记录打开 Doc；Restore 及 More 中的操作根据每个线程的真实状态提供。归档、恢复或置顶变更不改变文档排序时间。
 - All work threads 页提供项目与时间筛选，搜索框缩窄，All / Active / Archived 使用固定 246px 总宽及固定分段宽度，数量采用等宽数字并预留 2 位数空间；更长数量省略展示，悬停及可访问名称保留完整值。筛选结果数量变化不改变状态控件或后续控件的位置。普通宽度下全部控件在同一行；窄列表可换行，但项目下拉与时间控件保持同一行。去掉 Project / Last update 的可见标签，保留 aria-label 和悬停说明；项目下拉固定 200px 宽度；清空筛选图标始终预留固定位置，无有效筛选时仅隐藏并禁用，不移出布局，避免日期筛选开关造成位移。默认 All projects，时间数字为 0、单位为周。Project 按线程任一 Workspace 的 projectId 匹配，包含归档线程及跨项目/设备的 Workspace，同一线程只出现一次；项目选项显示名称与 code，名称相同时可区分。成功删除 Workspace（包括 Finish）在同一持久化事务中将其项目 ID 去重保留到 WorkThread 的可选 projectIds；创建失败的回滚不新增历史关联。删除 Project 时清理对应历史 ID。原快照无需迁移，保留的可选字段可直接读写；旧版本已删除 Workspace 且没有关联记录的线程无法反推项目。

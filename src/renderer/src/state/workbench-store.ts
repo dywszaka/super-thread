@@ -4,7 +4,7 @@ import { createJSONStorage, persist, type StateStorage } from "zustand/middlewar
 import type { WorkspaceScope } from "../features/workspace/selection";
 import type { ManagedSessionKind, Workspace, WorkThreadType } from "@/shared/domain";
 
-type SidebarSection = "workThreads" | "workspaces";
+type SidebarSection = "pinned" | "workThreads" | "workspaces";
 
 type DialogName = "mergeRequest" | "deleteWorkspace" | "finishThread" | "settings" | "project" | "setupProject" | "device" | "workThread" | "workspace" | null;
 
@@ -112,7 +112,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(
     setWorkspaceDocumentWidth: (ratio) => set({ workspaceDocumentWidth: Number.isFinite(ratio) ? Math.min(0.65, Math.max(0.2, ratio)) : 1 / 3 }),
     focusMode: false,
     expandedThreadIds: [],
-    collapsedSidebarSections: { workThreads: false, workspaces: false },
+    collapsedSidebarSections: { pinned: false, workThreads: false, workspaces: false },
     sessionCreateRequests: [],
     setupProjectTarget: null,
     dialog: null,

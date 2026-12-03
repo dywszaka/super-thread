@@ -1073,3 +1073,38 @@ test("same-name projects create worktrees under their unique project codes", asy
   assert.deepEqual(namespaces, ["demo", "demo-2", "new-code"]);
   assert.equal(service.snapshot().workspaces[2]!.path, "/work/new-code/third");
 });
+
+
+test("standalone workspace pins survive reload, unpin without runtime changes and reject invalid targets", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "superthread-pins-"));
+  const path = join(directory, "state.json");
+  const store = new JsonStore(path);
+  const service = new WorkspaceService(store);
+  await service.initialize();
+  await store.update((draft) => {
+    addReadyWorkspace(draft);
+    const source = draft.workspaces[0]!;
+    draft.workspaces.push({ ...source, id: "standalone", name: "Standalone", workThreadId: undefined });
+  });
+  const before = service.snapshot();
+  assert.equal(before.workspaces[1]!.pinned, undefined);
+  let changes = 0;
+  service.on("changed", () => changes++);
+  await service.setWorkspacePinned({ id: "standalone", pinned: true });
+  const saved = (await new JsonStore(path).load()).workspaces[1]!;
+  assert.equal(saved.pinned, true);
+  assert.deepEqual(JSON.parse(JSON.stringify({ ...saved, pinned: undefined, updatedAt: before.workspaces[1]!.updatedAt })), JSON.parse(JSON.stringify({ ...before.workspaces[1], kind: "worktree" })));
+  assert.equal(changes, 1);
+  await service.setWorkspacePinned({ id: "standalone", pinned: false });
+  assert.equal((await new JsonStore(path).load()).workspaces[1]!.pinned, false);
+  const unpinned = service.snapshot();
+  await service.setWorkspacePinned({ id: "standalone", pinned: false });
+  assert.deepEqual(service.snapshot(), unpinned);
+  for (const id of ["missing", before.workspaces[0]!.id]) {
+    await assert.rejects(() => service.setWorkspacePinned({ id, pinned: true }));
+    assert.deepEqual(service.snapshot(), unpinned);
+  }
+  await assert.rejects(() => service.setWorkspacePinned({ id: "standalone", pinned: "true" as unknown as boolean }));
+  assert.deepEqual(service.snapshot(), unpinned);
+  await rm(directory, { recursive: true, force: true });
+});

@@ -84,6 +84,7 @@ const bridge: DesktopBridge = {
   renameWorkThread: (input) => ipcRenderer.invoke(channels.renameWorkThread, input),
   saveWorkThreadDocument: (input) => ipcRenderer.invoke(channels.saveWorkThreadDocument, input),
   reorderWorkThreads: (input) => ipcRenderer.invoke(channels.reorderWorkThreads, input),
+  setWorkspacePinned: (input) => ipcRenderer.invoke(channels.setWorkspacePinned, input),
   setWorkThreadPinned: (input) => ipcRenderer.invoke(channels.setWorkThreadPinned, input),
   setWorkThreadType: (input) => ipcRenderer.invoke(channels.setWorkThreadType, input),
   inspectWorkThreadFinish: (id) => ipcRenderer.invoke(channels.inspectWorkThreadFinish, id),
