@@ -81,6 +81,55 @@ print("ATTRIBUTION_OK")
   assert.match(stdout, /ATTRIBUTION_OK/);
 });
 
+test("ephemeral helper threads never record sessions or prompts, even on the user's connection", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "superthread-ephemeral-"));
+  const helper = join(directory, "collector.py");
+  await writeFile(helper, codexRecordingScript);
+  const { stdout } = await exec("python3", ["-c", `
+import json, runpy, sys
+Observer = runpy.run_path(sys.argv[1])["ConversationObserver"]
+records = []
+observer = Observer(lambda *event: records.append(event))
+def observe(message, outgoing=False):
+    observer.observe(json.dumps(message), outgoing)
+def request(key, method, params):
+    observe({"id": key, "method": method, "params": params}, True)
+def response(key, result):
+    observe({"id": key, "result": result})
+title_prompt = "Generate a concise, single-line task title of at most 36 characters and under five words where possible."
+for method in ("thread/start", "thread/resume", "thread/fork"):
+    for request_flag, response_flag in ((True, None), (True, False), (None, True), (False, True), (True, True)):
+        key = str((method, request_flag, response_flag))
+        params = {"threadId": "parent", "cwd": "/same"}
+        thread = {"id": "helper", "cwd": "/same"}
+        if request_flag is not None: params["ephemeral"] = request_flag
+        if response_flag is not None: thread["ephemeral"] = response_flag
+        request(key, method, params)
+        # A concurrent ordinary thread must retain its independent attribution.
+        request("user", "thread/start", {"cwd": "/same", "ephemeral": False})
+        response(key, {"thread": thread})
+        response("user", {"thread": {"id": "user", "cwd": "/same", "ephemeral": False}})
+        request("title", "turn/start", {"threadId": "helper", "input": [{"type": "text", "text": title_prompt}]})
+        response("title", {"turn": {"id": "title-turn"}})
+        request("steer", "turn/steer", {"threadId": "helper", "input": [{"type": "text", "text": "helper follow-up"}]})
+        response("steer", {"turnId": "title-turn"})
+        assert records == [("user", "SessionStart", "/same", None)], records
+        assert "helper" not in observer.threads
+        assert not observer.pending
+        records.clear()
+# Missing/null flags remain compatible with older servers. Prompt text is not a classifier.
+for flag in ({}, {"ephemeral": None}, {"ephemeral": False}):
+    request("ordinary", "thread/start", {"cwd": "/same", **flag})
+    response("ordinary", {"thread": {"id": "ordinary", "cwd": "/same", **flag}})
+    request("prompt", "turn/start", {"threadId": "ordinary", "input": [{"type": "text", "text": title_prompt}]})
+    response("prompt", {"turn": {"id": "user-turn"}})
+    assert records == [("ordinary", "SessionStart", "/same", None), ("ordinary", "UserPromptSubmit", "/same", title_prompt)]
+    records.clear()
+print("EPHEMERAL_FILTER_OK")
+`, helper]);
+  assert.match(stdout, /EPHEMERAL_FILTER_OK/);
+});
+
 test("shared launches pin new sessions to the terminal directory and preserve explicit or saved directory choices", async () => {
   const directory = await mkdtemp(join(tmpdir(), "superthread-relay-cwd-"));
   const helper = join(directory, "collector.py");

@@ -67,7 +67,7 @@ elif args == ["app-server", "proxy"]:
         method, params = request["method"], request.get("params", {})
         if method in ("thread/start", "thread/resume", "thread/fork"):
             thread_id = params["fixtureId"]
-            result = {"thread": {"id": thread_id, "cwd": params.get("cwd", "/mock/daemon/home"), "turns": [{"text": "private transcript"}]}}
+            result = {"thread": {"id": thread_id, "cwd": params.get("cwd", "/mock/daemon/home"), "ephemeral": params.get("ephemeral", False), "turns": [{"text": "private transcript"}]}}
             sys.stdout.buffer.write(frame(json.dumps({"method": "thread/started", "params": {"thread": {"id": "foreign-thread", "cwd": "/same/shared/workspace"}}}).encode()))
         else:
             result = {"turn": {"id": "turn"}}
@@ -126,6 +126,10 @@ else:
         cwd_params = {"cwd": args[args.index("--cd") + 1]} if "--cd" in args else {}
         rpc({"id": 1, "method": "thread/start", "params": {"fixtureId": "shared-" + label, **cwd_params}}, fragmented=True)
         rpc({"id": 2, "method": "turn/start", "params": {"threadId": "shared-" + label, "input": [{"type": "text", "text": "Prompt " + label}]}})
+        # Title generation uses the same connection but creates a temporary thread.
+        title = rpc({"id": "title-start", "method": "thread/start", "params": {"fixtureId": "title-" + label, "ephemeral": True, **cwd_params}})
+        assert title["result"]["thread"]["ephemeral"] is True
+        rpc({"id": "title-turn", "method": "turn/start", "params": {"threadId": "title-" + label, "input": [{"type": "text", "text": "Generate a concise, single-line task title of at most 36 characters and under five words where possible."}]}})
         rpc({"id": 3, "method": "thread/resume", "params": {"fixtureId": "shared-" + label, **cwd_params}})
         rpc({"id": 4, "method": "thread/fork", "params": {"fixtureId": "fork-" + label, **cwd_params}})
         if os.environ.get("RELAY_HOLD") == "1":

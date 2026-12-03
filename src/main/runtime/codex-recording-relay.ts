@@ -33,6 +33,10 @@ class ConversationObserver:
             if not isinstance(params, dict):
                 return
             if method in ("thread/start", "thread/resume", "thread/fork"):
+                # The TUI also creates ephemeral helpers (for example title generation)
+                # on this connection. They are not resumable user conversations.
+                if params.get("ephemeral") is True:
+                    return
                 context = (method, None, None)
             elif method in ("turn/start", "turn/steer") and params.get("threadId") in self.threads:
                 # Retain only a bounded summary, never the input array or history.
@@ -60,7 +64,7 @@ class ConversationObserver:
         method, thread_id, title = context
         if method.startswith("thread/"):
             thread = result.get("thread")
-            if not isinstance(thread, dict):
+            if not isinstance(thread, dict) or thread.get("ephemeral") is True:
                 return
             thread_id, cwd = thread.get("id"), thread.get("cwd")
             if not isinstance(thread_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,160}", thread_id) or not isinstance(cwd, str):
