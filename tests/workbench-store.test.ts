@@ -154,3 +154,15 @@ test("the pinned section defaults open and persists collapse independently", () 
   store.toggleSidebarSection("pinned");
   assert.equal(useWorkbenchStore.getState().collapsedSidebarSections.pinned, false);
 });
+test("switching sidebar views preserves the workspace and exact terminal selection", () => {
+  const store = useWorkbenchStore.getState();
+  store.openWorkspace({ id: "workspace-b", workThreadId: "thread-b" });
+  store.setActiveSession("workspace-b", "terminal-b");
+  store.setSidebarView("codex");
+  assert.equal(useWorkbenchStore.getState().sidebarView, "codex");
+  assert.equal(useWorkbenchStore.getState().activeWorkspaceId, "workspace-b");
+  assert.equal(useWorkbenchStore.getState().activeSessionIds["workspace-b"], "terminal-b");
+  const persisted = useWorkbenchStore.persist.getOptions().partialize!(useWorkbenchStore.getState()) as { sidebarView: string };
+  assert.equal(persisted.sidebarView, "codex");
+  store.setSidebarView("workspaces");
+});

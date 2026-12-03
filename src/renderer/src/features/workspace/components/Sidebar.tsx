@@ -9,6 +9,7 @@ import { WorkThreadAge } from "./WorkThreadAge";
 import { RenameWorkThreadDialog } from "./RenameWorkThreadDialog";
 import { threadsOfType, workThreadType } from "@/shared/work-thread-type";
 import { WorkThreadTypeSelect } from "./WorkThreadTypeSelect";
+import { RunningCodexSessions } from "./RunningCodexSessions";
 
 interface WorkThreadMenuState {
   thread: WorkThread;
@@ -34,6 +35,8 @@ export function Sidebar({ snapshot }: { snapshot: AppSnapshot }): React.ReactNod
     activeWorkspaceId,
     sidebarCollapsed,
     sidebarWidth,
+    sidebarView,
+    setSidebarView,
     expandedThreadIds,
     collapsedSidebarSections,
     showAllWorkspaces,
@@ -287,6 +290,11 @@ export function Sidebar({ snapshot }: { snapshot: AppSnapshot }): React.ReactNod
         <WorkThreadTypeSelect value={selectedType} onChange={(value) => { clearDrag(); setThreadMenu(null); setWorkspaceMenu(null); switchWorkThreadType(value); }} />
         <button className="sidebar-collapse no-drag" onClick={() => setSidebarCollapsed(true)} title="Hide sidebar"><ChevronLeft size={15} /></button>
       </div>
+      <div className="sidebar-view-switch segmented no-drag" role="group" aria-label="Sidebar view">
+        <button type="button" className={sidebarView === "workspaces" ? "active" : ""} aria-pressed={sidebarView === "workspaces"} onClick={() => setSidebarView("workspaces")}>Workspaces</button>
+        <button type="button" className={sidebarView === "codex" ? "active" : ""} aria-pressed={sidebarView === "codex"} onClick={() => { clearDrag(); setThreadMenu(null); setWorkspaceMenu(null); setSidebarView("codex"); }}>Codex <span>{snapshot.runningCodexSessions?.length ?? 0}</span></button>
+      </div>
+      {sidebarView === "codex" ? <RunningCodexSessions snapshot={snapshot} /> : <>
       <nav className="primary-scopes no-drag" aria-label="All items">
         <button className={`scope-row all ${scope.type === "all-workspaces" && !activeWorkspaceId ? "selected" : ""}`} onClick={showAllWorkspaces}><span><Layers3 size={15} /> <em title="All workspaces">All workspaces</em></span><b>{allActiveWorkspaces.length}</b></button>
         <button className={`scope-row all ${scope.type === "all-projects" ? "selected" : ""}`} onClick={showAllProjects}><span><FolderGit2 size={15} /> <em title="All projects">All projects</em></span><b>{snapshot.projects.length}</b></button>
@@ -321,6 +329,7 @@ export function Sidebar({ snapshot }: { snapshot: AppSnapshot }): React.ReactNod
           {unpinnedWorkspaces.map((workspace) => workspaceRow(workspace, scope.type === "all-workspaces" || scope.type === "project"))}
         </div>
       </nav>
+      </>}
       <div className="sidebar-footer no-drag"><button className="scope-row" onClick={() => openDialog("settings")}><span><Settings size={15} /><em>Settings</em></span></button></div>
       {threadMenu && <div
         ref={threadMenuRef}

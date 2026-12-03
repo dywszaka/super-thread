@@ -98,6 +98,16 @@ export interface CodexSessionRecord {
 
 export interface SetDeviceCodexRecordingInput { deviceId: string; enabled: boolean; }
 
+/** Current CLI attachments only; never written to the domain store. */
+export interface RunningCodexSession {
+  runId: string;
+  terminalId: string;
+  codexSessionId: string;
+  cwd: string;
+  title?: string;
+  lastSeenAt: string;
+}
+
 export interface ResumeCodexSessionInput {
   workThreadId: string;
   projectId: string;
@@ -268,6 +278,7 @@ export interface BrowserLayoutInput {
 export interface NativePaneSnapshotInput { id: string; kind: "browser" | "preview"; }
 
 export interface AppSnapshot {
+  runningCodexSessions?: RunningCodexSession[];
   schemaVersion: number;
   settings: AppSettings;
   workThreads: WorkThread[];

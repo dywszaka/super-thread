@@ -36,6 +36,8 @@ interface WorkbenchState {
   activeSessionIds: Record<string, string>;
   sidebarCollapsed: boolean;
   sidebarWidth: number;
+  sidebarView: "workspaces" | "codex";
+  setSidebarView(view: "workspaces" | "codex"): void;
   workspaceDocumentCollapsed: boolean;
   workspaceDocumentWidth: number;
   setWorkspaceDocumentCollapsed(collapsed: boolean): void;
@@ -106,6 +108,8 @@ export const useWorkbenchStore = create<WorkbenchState>()(
     activeSessionIds: {},
     sidebarCollapsed: false,
     sidebarWidth: 240,
+    sidebarView: "workspaces",
+    setSidebarView: (sidebarView) => set({ sidebarView }),
     workspaceDocumentCollapsed: false,
     workspaceDocumentWidth: 1 / 3,
     setWorkspaceDocumentCollapsed: (workspaceDocumentCollapsed) => set({ workspaceDocumentCollapsed }),
@@ -183,6 +187,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(
       activeSessionIds: state.activeSessionIds,
       sidebarCollapsed: state.sidebarCollapsed,
       sidebarWidth: state.sidebarWidth,
+      sidebarView: state.sidebarView,
       workspaceDocumentCollapsed: state.workspaceDocumentCollapsed,
       workspaceDocumentWidth: state.workspaceDocumentWidth,
       collapsedSidebarSections: state.collapsedSidebarSections,

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { codexRecordingScript } from "../src/main/runtime/codex-recording-script";
-import { CodexRecordingDecoder, codexRecordingCommand } from "../src/main/runtime/codex-recording";
+import { CodexRecordingDecoder, codexRecordingCommand, type CodexRecordingEvent } from "../src/main/runtime/codex-recording";
 
 const exec = promisify(execFile);
 
@@ -210,10 +210,14 @@ finally:
   for (const [index, output] of outputs.entries()) {
     assert.match(output, /SHARED_RELAY_OK/, output);
     assert.match(output, /SHELL_INPUT_OK/, output);
-    const events: unknown[] = [];
+    const events: Array<Omit<CodexRecordingEvent, "terminalId">> = [];
     const token = (index === 0 ? "ab" : "cd").repeat(24);
     new CodexRecordingDecoder(token, (event) => events.push(event)).feed(output);
-    assert.deepEqual(events, [
+    const runId = events[0]?.runId;
+    assert.match(runId!, /^[a-f0-9]{32}$/);
+    assert.ok(events.every((item) => item.runId === runId));
+    assert.equal(events.at(-1)?.event, "LaunchEnd");
+    assert.deepEqual(events.filter((item) => item.event !== "LaunchEnd").map(({ runId: _, ...item }) => item), [
       { id: `shared-${index}`, event: "SessionStart", cwd: expectedCwd },
       { id: `shared-${index}`, event: "UserPromptSubmit", cwd: expectedCwd, title: `Prompt ${index}` },
       { id: `shared-${index}`, event: "SessionStart", cwd: expectedCwd },

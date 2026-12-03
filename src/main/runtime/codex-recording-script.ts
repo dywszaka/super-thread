@@ -141,6 +141,7 @@ def launch(args):
         environment["SUPERTHREAD_CODEX_TOKEN"] = environment.get("SUPERTHREAD_TERMINAL_TOKEN", "")
         environment["SUPERTHREAD_CODEX_TTY"] = environment.get("SUPERTHREAD_TERMINAL_TTY", "")
         environment["SUPERTHREAD_CODEX_RECORDING_VERSION"] = VERSION
+        return wait_for_cli([executable] + args, environment)
     os.execve(executable, [executable] + args, environment)
 
 def hook():
@@ -162,6 +163,9 @@ def hook():
 
 def emit_metadata(token, tty, session_id, event, cwd, title):
     payload = {"token": token, "id": session_id, "event": event, "cwd": cwd}
+    run_id = os.environ.get("SUPERTHREAD_RECORDING_RUN_ID", "")
+    if re.fullmatch(r"[a-f0-9]{32}", run_id):
+        payload["runId"] = run_id
     if title is not None:
         payload["title"] = title
     frame = PREFIX + base64.b64encode(json.dumps(payload, ensure_ascii=False).encode()).decode() + "\x07"
@@ -184,7 +188,16 @@ if __name__ == "__main__":
     elif mode == "bootstrap":
         bootstrap(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
     elif mode == "launch":
-        sys.exit(launch(sys.argv[2:]) or 0)
+        run_id = os.urandom(16).hex()
+        os.environ["SUPERTHREAD_RECORDING_RUN_ID"] = run_id
+        try:
+            result = launch(sys.argv[2:]) or 0
+        finally:
+            try:
+                emit_metadata(os.environ.get("SUPERTHREAD_TERMINAL_TOKEN", ""), os.environ.get("SUPERTHREAD_TERMINAL_TTY", ""), run_id, "LaunchEnd", "", None)
+            except Exception:
+                pass
+        sys.exit(result if result >= 0 else 128 - result)
     elif mode == "hook":
         # Recording must never block or add context to the user's Codex turn.
         try:

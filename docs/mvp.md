@@ -954,6 +954,12 @@ Terminal 启动时生成只用于当前 PTY 的随机标识。转发层（或明
 
 WorkThread 的 Document / Todos / Changes 后增加 **Codex (数量)** 页签，支持同样的键盘导航，按 Project 分组、组内按最近观察时间倒序展示记录；数量为唯一会话数，不是进程启动数、提问数或完整历史总数。没有记录时说明开启、新 Terminal 和普通 `codex` 即可同时记录与保留桌面共享；版本不兼容时优先升级，显式 `--no-daemon` 配合受信任 Hook 是可选方案。每条记录末尾提供 Resume 按钮；正文查看和删除记录仍不支持。关闭 Terminal、删除 Workspace、Finish、归档、重启均保留记录及项目/设备名称快照；删除整个 WorkThread 才随之删除。
 
+#### 侧栏运行中的 Codex 视图
+
+侧栏提供 Workspaces / Codex 两种视图，切换只改变侧栏内容，保留当前 Workspace 和 Terminal；选择偏好保存在 renderer 本地。Codex 视图汇总本应用已采集、仍打开的 CLI 会话，跨 Work / Life、归档线程与独立 Workspace，展示首条提问摘要（缺失时使用短 ID）及线程、Workspace、设备、项目与终端上下文。点击打开原 Workspace 并选中原 Terminal，不新建或 resume 会话；归档线程只允许直接打开仍有运行 Codex 的原 Workspace，不恢复线程或将其加入全局 Workspace 列表。
+
+运行状态独立于历史 `codexSessions`：采集 launcher 每次生成随机 `runId`，通过原有私有 OSC 帧随 SessionStart / UserPromptSubmit 回传，launcher 退出时发送 LaunchEnd。同一 invocation 切换或 fork 会话时替换当前关联；不同终端或 invocation 各自保留。等待输入仍算运行；退出 CLI、PTY 结束或 SSH 断开时移除。显式隔离模式由 launcher 等待 CLI 并在退出后回传事件，保留原前台进程组与信号行为。主进程仅以内存 map 管理并将 `runningCodexSessions` 合并到读取快照，不写入持久化数据；重开窗口保留，应用重启不信任历史 PID/状态。无需周期查询或新增 SSH 连接。旧版无 runId 元数据只更新历史，不能据此认定仍在运行；升级后使用新 Terminal/采集器的下一次 CLI 启动。未开启记录、不兼容或明确跳过采集的启动不会出现在此视图。
+
 #### 从记录恢复 Codex
 
 `resumeCodexSession({ workThreadId, projectId, deviceId, codexSessionId })` 是独立、严格校验的窄 IPC，只接受记录标识，不能指定 shell 命令或任意路径。主进程按完整标识查找 WorkThread 已保存的记录，验证线程 active、原 Workspace ready 且仍属于同一线程/项目/设备，阻止 Finish 或 Workspace 删除期间启动。归档、已删除或不可用的原 Workspace/设备在记录旁显示不可用原因，不自动恢复线程或创建替代 Workspace。

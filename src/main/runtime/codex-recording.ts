@@ -8,7 +8,8 @@ export const CODEX_FRAME_PREFIX = "\x1b]777;superthread-codex;";
 const eventSchema = z.object({
   token: z.string().regex(/^[a-f0-9]{48}$/),
   id: z.string().regex(/^[A-Za-z0-9_-]{1,160}$/),
-  event: z.enum(["SessionStart", "UserPromptSubmit"]),
+  event: z.enum(["SessionStart", "UserPromptSubmit", "LaunchEnd"]),
+  runId: z.string().regex(/^[a-f0-9]{32}$/).optional(),
   cwd: z.string().max(8192),
   title: z.string().max(320).optional()
 }).strict();

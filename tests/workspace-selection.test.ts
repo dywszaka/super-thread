@@ -45,6 +45,18 @@ const workspace = (id: string, workThreadId: string | undefined, projectId: stri
   updatedAt: "now"
 });
 
+test("a running Codex target in an archived thread opens only in that explicit thread scope", () => {
+  const snapshot = emptySnapshot();
+  snapshot.workThreads.push({ id: "archived", name: "Archived", status: "archived", pinned: false, createdAt: "now", updatedAt: "now" });
+  snapshot.workspaces.push(workspace("live-workspace", "archived", "project"));
+  snapshot.sessions.push({ id: "live-terminal", workspaceId: "live-workspace", name: "Terminal", status: "running", shell: "zsh", createdAt: "now" });
+  snapshot.runningCodexSessions = [{ terminalId: "live-terminal", runId: "ab".repeat(16), codexSessionId: "conversation", cwd: "/tmp", lastSeenAt: "now" }];
+  assert.deepEqual(visibleWorkspaces(snapshot, { type: "all-workspaces" }), []);
+  assert.deepEqual(visibleWorkspaces(snapshot, { type: "work-thread", id: "archived" }).map((item) => item.id), ["live-workspace"]);
+  snapshot.runningCodexSessions = [];
+  assert.deepEqual(visibleWorkspaces(snapshot, { type: "work-thread", id: "archived" }), []);
+});
+
 test("workspace scopes exclude workspaces in archived work threads", () => {
   const snapshot = emptySnapshot();
   snapshot.workThreads.push(

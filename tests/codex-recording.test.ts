@@ -36,6 +36,7 @@ test("OSC decoder rejects foreign tokens and malformed/oversized metadata", () =
   assert.equal(decoder.feed(`${CODEX_FRAME_PREFIX}${"x".repeat(20_000)}`), "");
   assert.equal(decoder.feed("rest\x07after"), "rest\x07after");
   assert.equal(decoder.feed(frame({ ...event, token, injected: true })), "");
+  assert.equal(decoder.feed(frame({ ...event, token, runId: "invalid" })), "");
   assert.deepEqual(events, []);
 });
 
@@ -188,21 +189,26 @@ finally:
     assert.match(stdout, /CLI_DONE/, stdout);
     assert.match(stdout, /SHARED_SERVER_OK/, stdout);
     assert.match(stdout, /INPUT_OUTPUT_OK/);
-    const events: unknown[] = [];
+    const events: Array<Omit<CodexRecordingEvent, "terminalId">> = [];
     new CodexRecordingDecoder(token, (data) => events.push(data)).feed(stdout);
-    assert.deepEqual(events, [
+    const runId = events[0]?.runId;
+    assert.match(runId!, /^[a-f0-9]{32}$/);
+    assert.ok(events.every((item) => item.runId === runId));
+    assert.equal(events.at(-1)?.event, "LaunchEnd");
+    assert.deepEqual(events.filter((item) => item.event !== "LaunchEnd").map(({ runId: _, ...item }) => item), [
       { id: "pty-session", cwd: directory.replace(/^\/var\//, "/private/var/"), event: "SessionStart" },
       { id: "pty-session", cwd: directory.replace(/^\/var\//, "/private/var/"), event: "UserPromptSubmit", title: "Repair 中文 terminal" }
     ]);
   }
 });
 
-async function setup(): Promise<{ service: WorkspaceService; store: JsonStore; path: string; installs: string[]; fail(): void }> {
+async function setup(): Promise<{ service: WorkspaceService; store: JsonStore; path: string; installs: string[]; terminals: TerminalRuntime; live: Set<string>; fail(): void }> {
   const directory = await mkdtemp(join(tmpdir(), "superthread-codex-service-"));
   const path = join(directory, "snapshot.json");
   await writeFile(path, JSON.stringify({ schemaVersion: 17, devices: [{ id: "local", name: "Mac", type: "local", status: "online", createdAt: "then" }], connections: [{ deviceId: "local", transport: "local", config: {} }] }));
   const store = new JsonStore(path);
-  const terminals = Object.assign(new EventEmitter(), { has: () => false }) as unknown as TerminalRuntime;
+  const live = new Set<string>();
+  const terminals = Object.assign(new EventEmitter(), { has: (id: string) => live.has(id) }) as unknown as TerminalRuntime;
   const installs: string[] = [];
   let failInstall = false;
   const service = new WorkspaceService(store, terminals, undefined, undefined, { sync() {}, reconnectAll() {}, setReconnectEnabled() {}, stop() {} }, undefined, undefined, {
@@ -217,7 +223,7 @@ async function setup(): Promise<{ service: WorkspaceService; store: JsonStore; p
       draft.sessions.push({ id: `terminal-${suffix}`, name: "Terminal", workspaceId: `workspace-${suffix}`, status: "exited", shell: "zsh", createdAt: "then", codexConversationId: "old-never-import" });
     }
   });
-  return { service, store, path, installs, fail: () => { failInstall = true; } };
+  return { service, store, path, installs, terminals, live, fail: () => { failInstall = true; } };
 }
 
 test("existing devices are opted out; disable keeps records and setup failures remain retryable", async () => {
@@ -274,4 +280,48 @@ test("deduplication and first prompt labels use terminal membership rather than 
   const reloaded = await new JsonStore(path).load();
   assert.deepEqual(reloaded.workThreads[0]!.codexSessions, records);
   assert.equal(records[0]!.projectName, "Project");
+});
+
+test("live Codex attachments follow the current invocation and terminal, independently of history", async () => {
+  const { service, store, terminals, live, path } = await setup();
+  await service.setDeviceCodexRecording({ deviceId: "local", enabled: true });
+  await store.update((draft) => { draft.sessions.forEach((session) => { session.status = "running"; }); });
+  live.add("terminal-a"); live.add("terminal-b");
+  const start: CodexRecordingEvent = { ...event, terminalId: "terminal-a", runId: "ab".repeat(16) };
+  await service.recordCodexSession(start);
+  await service.recordCodexSession({ ...start, event: "UserPromptSubmit", title: "First prompt" });
+  await service.recordCodexSession({ ...start, terminalId: "terminal-b" });
+  assert.equal(service.snapshot().runningCodexSessions?.length, 2, "The same Codex ID can be open in two terminals");
+  assert.equal(service.snapshot().runningCodexSessions?.[0]?.title, "First prompt");
+  await service.recordCodexSession({ ...start, id: "forked-session" });
+  await service.recordCodexSession({ ...start, event: "UserPromptSubmit", title: "Delayed old prompt" });
+  assert.equal(service.snapshot().runningCodexSessions?.[0]?.codexSessionId, "forked-session");
+  assert.equal(service.snapshot().runningCodexSessions?.[0]?.title, undefined);
+  const newer = { ...start, id: "new-launch", runId: "cd".repeat(16) };
+  await service.recordCodexSession(newer);
+  await service.recordCodexSession({ ...start, id: start.runId!, event: "LaunchEnd", cwd: "" });
+  assert.deepEqual(service.snapshot().runningCodexSessions?.map((item) => item.codexSessionId).sort(), ["conversation-1", "new-launch"]);
+  assert.equal(store.snapshot().workThreads[0]?.codexSessions?.length, 3, "Exit metadata must not create history");
+  await store.update((draft) => { draft.workThreads[0]!.status = "archived"; });
+  assert.equal(service.snapshot().runningCodexSessions?.length, 2, "Archiving leaves the running terminal alive");
+  live.delete("terminal-a");
+  terminals.emit("exit", { sessionId: "terminal-a", exitCode: 0 });
+  assert.equal(service.snapshot().runningCodexSessions?.length, 1);
+  await service.recordCodexSession({ ...start, terminalId: "terminal-b", event: "LaunchEnd", cwd: "" });
+  assert.deepEqual(service.snapshot().runningCodexSessions, []);
+  assert.equal(store.snapshot().runningCodexSessions, undefined);
+  assert.equal((await new JsonStore(path).load()).runningCodexSessions, undefined);
+  await store.update((draft) => { delete draft.workspaces[1]!.workThreadId; });
+  await service.recordCodexSession({ ...start, terminalId: "terminal-b" });
+  assert.equal(service.snapshot().runningCodexSessions?.length, 1, "Standalone workspaces also expose live attachments");
+  assert.equal(service.snapshot().workThreads[1]?.codexSessions?.length, 1, "Standalone sessions do not create Work Thread history");
+});
+
+test("legacy metadata and exited shells never invent a running Codex session", async () => {
+  const { service } = await setup();
+  await service.setDeviceCodexRecording({ deviceId: "local", enabled: true });
+  await service.recordCodexSession({ ...event, terminalId: "terminal-a" });
+  await service.recordCodexSession({ ...event, terminalId: "terminal-a", runId: "ab".repeat(16) });
+  assert.deepEqual(service.snapshot().runningCodexSessions, []);
+  assert.equal(service.snapshot().workThreads[0]?.codexSessions?.length, 1);
 });

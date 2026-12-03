@@ -24,6 +24,7 @@ import type {
   AddRemoteDeviceInput,
   SetDeviceCodexRecordingInput,
   AppSnapshot,
+  RunningCodexSession,
   AppSettings,
   BrowseDirectoryInput,
   CreateSessionResult,
@@ -145,6 +146,7 @@ export class WorkspaceService extends EventEmitter {
   private readonly closingSessionIds = new Set<string>();
   private windowOpen = true;
   private readonly recordingSetups = new Map<string, symbol>();
+  private readonly runningCodex = new Map<string, RunningCodexSession>();
 
   constructor(
     private readonly store: JsonStore,
@@ -194,7 +196,13 @@ export class WorkspaceService extends EventEmitter {
     await this.restoreInterruptedSessions();
   }
 
-  snapshot(): AppSnapshot { return this.store.snapshot(); }
+  snapshot(): AppSnapshot {
+    const snapshot = this.store.snapshot();
+    const runningCodexSessions = [...this.runningCodex.values()].filter((item) =>
+      this.terminals.has(item.terminalId) && snapshot.sessions.some((session) => session.id === item.terminalId && session.status === "running"))
+      .map((item) => ({ ...item }));
+    return { ...snapshot, runningCodexSessions };
+  }
 
   tunnelStatuses(): SshTunnelRuntime[] { return this.tunnels.statuses?.() ?? []; }
 
@@ -291,6 +299,28 @@ export class WorkspaceService extends EventEmitter {
   }
 
   async recordCodexSession(event: CodexRecordingEvent): Promise<void> {
+    if (event.runId) {
+      const key = JSON.stringify([event.terminalId, event.runId]);
+      if (event.event === "LaunchEnd") {
+        if (this.runningCodex.delete(key)) this.changed();
+        return;
+      }
+      const snapshot = this.store.snapshot();
+      const terminal = snapshot.sessions.find((item) => item.id === event.terminalId);
+      const workspace = snapshot.workspaces.find((item) => item.id === terminal?.workspaceId);
+      if (terminal && workspace && this.terminals.has(terminal.id) && snapshot.devices.some((item) => item.id === workspace.deviceId && item.codexRecordingEnabled)) {
+        const previous = this.runningCodex.get(key);
+        // A delayed prompt response from the old conversation cannot undo a fork/switch.
+        if (event.event === "SessionStart" || !previous || previous.codexSessionId === event.id) {
+          const saved = snapshot.workThreads.find((item) => item.id === workspace.workThreadId)?.codexSessions?.find((item) =>
+            item.codexSessionId === event.id && item.deviceId === workspace.deviceId && item.projectId === workspace.projectId);
+          const title = (previous?.codexSessionId === event.id ? previous.title : undefined) || saved?.title || event.title?.replace(/[\u0000-\u001f\u007f]/g, " ").trim();
+          this.runningCodex.set(key, { runId: event.runId, terminalId: terminal.id, codexSessionId: event.id, cwd: event.cwd, title, lastSeenAt: now() });
+          this.changed();
+        }
+      }
+    }
+    if (event.event === "LaunchEnd") return;
     let recorded = false;
     await this.store.update((draft) => {
       const terminal = draft.sessions.find((item) => item.id === event.terminalId);
@@ -1628,6 +1658,9 @@ export class WorkspaceService extends EventEmitter {
   }
 
   private handleTerminalExit(event: TerminalExitEvent): void {
+    for (const [key, item] of this.runningCodex) {
+      if (item.terminalId === event.sessionId) this.runningCodex.delete(key);
+    }
     if (this.startingSessionIds.has(event.sessionId)) {
       this.exitsDuringSessionStart.set(event.sessionId, event);
       return;

@@ -4,6 +4,31 @@ import signal, socket, socketserver, subprocess, threading
 
 MAX_RPC_BYTES = 64 * 1024 * 1024
 
+def wait_for_cli(args, environment):
+    child = subprocess.Popen(args, env=environment)
+    previous = {}
+    try:
+        # The child shares the foreground process group and handles Ctrl+C itself.
+        previous[signal.SIGINT] = signal.signal(signal.SIGINT, lambda *_: None)
+        def forward_signal(number, _):
+            try:
+                child.send_signal(number)
+            except OSError:
+                pass
+        for sig in (signal.SIGTERM, signal.SIGHUP):
+            previous[sig] = signal.signal(sig, forward_signal)
+        return child.wait()
+    finally:
+        if child.poll() is None:
+            child.terminate()
+            try:
+                child.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.wait()
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+
 class ConversationObserver:
     def __init__(self, emit):
         self.emit = emit

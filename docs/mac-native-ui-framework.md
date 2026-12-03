@@ -816,6 +816,8 @@ Features
 
 ## 15. SuperThread 当前视觉实现规范
 
+侧栏标题栏下使用现有 segmented 样式提供 Workspaces / Codex 视图按钮，以原生 button 与 aria-pressed 表达当前选择，保留 Tab / Enter / Space、focus-visible 和 no-drag。Codex 视图只显示运行会话列表与固定底部 Settings，列表使用有名称的 nav、ul/li 和双行终端按钮；选中项使用 aria-current、--accent，长摘要和上下文省略并在 title 展示完整信息。切换视图不移动内容区，184px 最窄侧栏及浅/深色均需验证。
+
 Codex 采集说明以普通 `codex` 同时记录与保留桌面共享为默认路径；空列表提示开启设备记录并打开新 Terminal。只有可选的显式 `--no-daemon` 模式需要 `/hooks` 信任提示，不能让用户以为共享模式必须关闭 daemon。
 
 Devices 的新增/编辑表单及设备卡片提供「启用 Codex 会话记录」原生 checkbox，使用完整 label、关联的说明、44px label 点击区域和现有 focus-visible / disabled 样式；卡片开关、简短状态与操作使用可换行的紧凑行，仅修改后显示显式 Save recording setting，正在保存时禁用重复操作。通用说明在 All devices 集中展示一次，新增/编辑表单各自提供，均使用默认收起的原生 details/summary，保留键盘展开、原生三角与 Codex `/hooks` 信任提示。设备卡片直接展示安装失败详情和重试按钮，关闭并保存后焦点返回记录开关。Codex 列表复用 WorkThread tablist，包含唯一会话数量，支持左右方向键及 Home/End；按项目分组，标题、ID、设备/Workspace、路径、时间均可换行及选择复制，窄 Doc 内只滚动 tablist 和记录正文，不撑宽窗口。全部交互保留 no-drag；浅深色、1320×840 与 880×560、新增/编辑 Device、首次空列表和归档记录均需检查。
