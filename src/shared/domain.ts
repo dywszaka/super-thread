@@ -108,6 +108,10 @@ export interface RunningCodexSession {
   lastSeenAt: string;
 }
 
+/** Fresh process-tree observations; never persisted with terminal sessions. */
+export interface TerminalProcessInspection { sessionId: string; programs: string[]; error?: string; }
+export interface InspectTerminalActivityInput { scope: "local" | "remote"; }
+
 export interface ResumeCodexSessionInput {
   workThreadId: string;
   projectId: string;
@@ -279,6 +283,7 @@ export interface NativePaneSnapshotInput { id: string; kind: "browser" | "previe
 
 export interface AppSnapshot {
   runningCodexSessions?: RunningCodexSession[];
+  terminalPrograms?: TerminalProcessInspection[];
   schemaVersion: number;
   settings: AppSettings;
   workThreads: WorkThread[];

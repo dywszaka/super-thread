@@ -19,6 +19,7 @@ import {
   appSettingsSchema,
   documentLinkSchema,
   createSessionSchema,
+  inspectTerminalActivitySchema,
   resumeCodexSessionSchema,
   saveTerminalPresetSchema,
   deleteTerminalPresetSchema,
@@ -182,6 +183,7 @@ export function registerIpcHandlers(service: WorkspaceService, finishDocumentClo
   handle(channels.removeGitHostingConnection, (_event, id) => service.removeGitHostingConnection(sessionIdSchema.parse(id)));
   handle(channels.bindGitHostingConnection, (_event, input) => service.bindGitHostingConnection(bindGitHostingConnectionSchema.parse(input)));
   handle(channels.createSession, (_event, input) => service.createSession(createSessionSchema.parse(input)));
+  handle(channels.inspectTerminalActivity, (_event, input) => service.inspectTerminalActivity(inspectTerminalActivitySchema.parse(input)));
   handle(channels.resumeCodexSession, (_event, input) => service.resumeCodexSession(resumeCodexSessionSchema.parse(input)));
   handle(channels.saveTerminalPreset, (_event, input) => service.saveTerminalPreset(saveTerminalPresetSchema.parse(input)));
   handle(channels.deleteTerminalPreset, (_event, input) => service.deleteTerminalPreset(deleteTerminalPresetSchema.parse(input)));

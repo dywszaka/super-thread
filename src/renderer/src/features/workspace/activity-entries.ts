@@ -1,0 +1,38 @@
+import type { AppSnapshot, Session, Workspace } from "@/shared/domain";
+
+interface ActivityEntry {
+  key: string;
+  terminal: Session;
+  workspace: Workspace;
+  title: string;
+  context: string;
+  tooltip: string;
+}
+
+export function activityEntries(snapshot: AppSnapshot): ActivityEntry[] {
+  const entries: ActivityEntry[] = [];
+  const codexTerminals = new Set<string>();
+  const add = (terminalId: string, key: string, title: string, detail: string | undefined, cwd?: string, codexId?: string): boolean => {
+    const terminal = snapshot.sessions.find((item) => item.id === terminalId && item.status === "running");
+    const workspace = snapshot.workspaces.find((item) => item.id === terminal?.workspaceId);
+    if (!terminal || !workspace) return false;
+    const thread = snapshot.workThreads.find((item) => item.id === workspace.workThreadId);
+    const device = snapshot.devices.find((item) => item.id === workspace.deviceId);
+    const project = snapshot.projects.find((item) => item.id === workspace.projectId);
+    const context = [detail, workspace.name, device?.name, project?.name, thread?.name].filter(Boolean).join(" · ");
+    entries.push({ key, terminal, workspace, title, context, tooltip: [title, context, cwd ?? terminal.cwd, codexId].filter(Boolean).join("\n") });
+    return true;
+  };
+  for (const item of [...(snapshot.runningCodexSessions ?? [])].sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt))) {
+    const name = snapshot.sessions.find((session) => session.id === item.terminalId)?.name;
+    if (add(item.terminalId, `${item.terminalId}:${item.runId}`, item.title || `Codex · ${item.codexSessionId.slice(0, 8)}`, name, item.cwd, item.codexSessionId)) {
+      codexTerminals.add(item.terminalId);
+    }
+  }
+  for (const item of snapshot.terminalPrograms ?? []) {
+    if (!item.programs.length || codexTerminals.has(item.sessionId)) continue;
+    const name = snapshot.sessions.find((session) => session.id === item.sessionId)?.name ?? "Terminal";
+    add(item.sessionId, item.sessionId, name, item.programs.join(", "));
+  }
+  return entries;
+}

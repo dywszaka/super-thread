@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import os from "node:os";
 import type { IPty } from "node-pty";
 import * as pty from "node-pty";
-import type { Device, DeviceConnection, Session, SessionActivityStatus, TerminalOutput, TerminalReplay, Workspace } from "../../shared/domain";
+import type { Device, DeviceConnection, Session, SessionActivityStatus, TerminalOutput, TerminalReplay, TerminalProcessInspection, Workspace } from "../../shared/domain";
 import { DeviceCommandRunner, ProcessCommandRunner } from "./command-runner";
 import { loginShellArgs, quoteShellArgument } from "./login-shell";
 import { randomBytes } from "node:crypto";
@@ -21,7 +21,6 @@ interface LiveSession {
   remote: boolean;
   shellPid?: number;
 }
-export interface TerminalProcessInspection { sessionId: string; programs: string[]; error?: string; }
 export interface TerminalExitEvent { sessionId: string; exitCode?: number; }
 export interface TerminalActivityEvent { sessionId: string; activityStatus: SessionActivityStatus; resultReady: boolean; }
 

@@ -9,7 +9,7 @@ import { WorkThreadAge } from "./WorkThreadAge";
 import { RenameWorkThreadDialog } from "./RenameWorkThreadDialog";
 import { threadsOfType, workThreadType } from "@/shared/work-thread-type";
 import { WorkThreadTypeSelect } from "./WorkThreadTypeSelect";
-import { RunningCodexSessions } from "./RunningCodexSessions";
+import { ActivityList } from "./ActivityList";
 
 interface WorkThreadMenuState {
   thread: WorkThread;
@@ -296,7 +296,7 @@ export function Sidebar({ snapshot }: { snapshot: AppSnapshot }): React.ReactNod
           <button type="button" className="sidebar-collapse" onClick={() => setSidebarCollapsed(true)} aria-label="Hide sidebar" title="Hide sidebar"><ChevronLeft size={15} aria-hidden="true" /></button>
         </div>
       </div>
-      {sidebarView === "activity" ? <RunningCodexSessions snapshot={snapshot} /> : <>
+      {sidebarView === "activity" ? <ActivityList snapshot={snapshot} /> : <>
       <nav className="primary-scopes no-drag" aria-label="All items">
         <button className={`scope-row all ${scope.type === "all-workspaces" && !activeWorkspaceId ? "selected" : ""}`} onClick={showAllWorkspaces}><span><Layers3 size={15} /> <em title="All workspaces">All workspaces</em></span><b>{allActiveWorkspaces.length}</b></button>
         <button className={`scope-row all ${scope.type === "all-projects" ? "selected" : ""}`} onClick={showAllProjects}><span><FolderGit2 size={15} /> <em title="All projects">All projects</em></span><b>{snapshot.projects.length}</b></button>

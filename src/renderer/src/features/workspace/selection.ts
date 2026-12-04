@@ -1,5 +1,6 @@
 import type { AppSnapshot, WorkThread, Workspace } from "@/shared/domain";
 import { DAY_MS } from "@/shared/work-thread-age";
+import { activeTerminalIds } from "@/shared/terminal-activity";
 
 export { compareWorkThreads, sortedWorkThreads } from "@/shared/work-thread-order";
 
@@ -45,11 +46,12 @@ export function visibleWorkspaces(snapshot: AppSnapshot, scope: WorkspaceScope):
   const activeThreadIds = new Set(
     snapshot.workThreads.filter((thread) => thread.status === "active").map((thread) => thread.id)
   );
+  const activeTerminals = activeTerminalIds(snapshot);
   return snapshot.workspaces.filter((workspace) => {
     if (workspace.workThreadId !== undefined && !activeThreadIds.has(workspace.workThreadId)) {
-      const hasRunningCodex = scope.type === "work-thread" && scope.id === workspace.workThreadId && snapshot.runningCodexSessions?.some((item) =>
-        snapshot.sessions.some((session) => session.id === item.terminalId && session.workspaceId === workspace.id && session.status === "running"));
-      if (!hasRunningCodex) return false;
+      const hasActivity = scope.type === "work-thread" && scope.id === workspace.workThreadId && snapshot.sessions.some((session) =>
+        activeTerminals.has(session.id) && session.workspaceId === workspace.id && session.status === "running");
+      if (!hasActivity) return false;
     }
     if (scope.type === "project") return workspace.projectId === scope.id;
     if (scope.type === "work-thread") return workspace.workThreadId === scope.id;

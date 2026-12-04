@@ -25,6 +25,7 @@ import type {
   SetDeviceCodexRecordingInput,
   AppSnapshot,
   RunningCodexSession,
+  TerminalProcessInspection, InspectTerminalActivityInput,
   AppSettings,
   BrowseDirectoryInput,
   CreateSessionResult,
@@ -147,6 +148,8 @@ export class WorkspaceService extends EventEmitter {
   private windowOpen = true;
   private readonly recordingSetups = new Map<string, symbol>();
   private readonly runningCodex = new Map<string, RunningCodexSession>();
+  private readonly terminalPrograms = new Map<string, TerminalProcessInspection>();
+  private readonly pendingActivityInspections = new Map<InspectTerminalActivityInput["scope"], { key: string; result: Promise<TerminalProcessInspection[]> }>();
 
   constructor(
     private readonly store: JsonStore,
@@ -201,7 +204,10 @@ export class WorkspaceService extends EventEmitter {
     const runningCodexSessions = [...this.runningCodex.values()].filter((item) =>
       this.terminals.has(item.terminalId) && snapshot.sessions.some((session) => session.id === item.terminalId && session.status === "running"))
       .map((item) => ({ ...item }));
-    return { ...snapshot, runningCodexSessions };
+    const terminalPrograms = [...this.terminalPrograms.values()].filter((item) =>
+      this.terminals.has(item.sessionId) && snapshot.sessions.some((session) => session.id === item.sessionId && session.status === "running"))
+      .map((item) => ({ ...item, programs: [...item.programs] }));
+    return { ...snapshot, runningCodexSessions, terminalPrograms };
   }
 
   tunnelStatuses(): SshTunnelRuntime[] { return this.tunnels.statuses?.() ?? []; }
@@ -1441,7 +1447,7 @@ export class WorkspaceService extends EventEmitter {
     if (this.windowOpen) this.tunnels.reconnectAll();
   }
   async inspectTerminalPrograms(ids?: string[]): Promise<{ running: string[]; unchecked: string[] }> {
-    const inspections = await this.terminals.inspectPrograms(ids);
+    const inspections = await this.inspectAndRememberTerminalPrograms(ids);
     const snapshot = this.snapshot();
     const result = { running: [] as string[], unchecked: [] as string[] };
     for (const inspection of inspections) {
@@ -1453,6 +1459,42 @@ export class WorkspaceService extends EventEmitter {
       if (inspection.error) result.unchecked.push(`${label} — ${inspection.error}`);
     }
     return result;
+  }
+
+  inspectTerminalActivity(input: InspectTerminalActivityInput): Promise<TerminalProcessInspection[]> {
+    const snapshot = this.store.snapshot();
+    const sessions = snapshot.sessions.filter((session) => {
+      const workspace = snapshot.workspaces.find((item) => item.id === session.workspaceId);
+      return session.status === "running" && this.terminals.has(session.id)
+        && snapshot.devices.some((device) => device.id === workspace?.deviceId && device.type === input.scope);
+    });
+    const key = JSON.stringify(sessions.map((session) => [session.id, session.pid]).sort());
+    const pending = this.pendingActivityInspections.get(input.scope);
+    if (pending) {
+      // A terminal created/restarted during an SSH check still needs its own sample.
+      return pending.key === key ? pending.result : pending.result.then(() => this.inspectTerminalActivity(input));
+    }
+    const ids = sessions.map((session) => session.id);
+    const inspection = this.inspectAndRememberTerminalPrograms(ids).finally(() => this.pendingActivityInspections.delete(input.scope));
+    this.pendingActivityInspections.set(input.scope, { key, result: inspection });
+    return inspection;
+  }
+
+  private async inspectAndRememberTerminalPrograms(ids?: string[]): Promise<TerminalProcessInspection[]> {
+    // Activity and close/quit consume the very same fresh process-tree inspection.
+    const inspections = await this.terminals.inspectPrograms(ids);
+    let changed = false;
+    const live = inspections.filter((item) => this.terminals.has(item.sessionId));
+    for (const item of live) {
+      const previous = this.terminalPrograms.get(item.sessionId);
+      const next = item.programs.length || item.error ? item : undefined;
+      if (JSON.stringify(previous) === JSON.stringify(next)) continue;
+      if (next) this.terminalPrograms.set(item.sessionId, { ...next, programs: [...next.programs] });
+      else this.terminalPrograms.delete(item.sessionId);
+      changed = true;
+    }
+    if (changed) this.changed();
+    return live;
   }
   shutdown(): void { this.tunnels.stop(); }
   async killSession(id: string, _force = false): Promise<void> {
@@ -1658,6 +1700,7 @@ export class WorkspaceService extends EventEmitter {
   }
 
   private handleTerminalExit(event: TerminalExitEvent): void {
+    this.terminalPrograms.delete(event.sessionId);
     for (const [key, item] of this.runningCodex) {
       if (item.terminalId === event.sessionId) this.runningCodex.delete(key);
     }

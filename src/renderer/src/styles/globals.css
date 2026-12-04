@@ -349,17 +349,51 @@ input, textarea, [contenteditable="true"], .selectable {
   padding: var(--space-2) var(--space-2);
 }
 
-.running-codex-heading {
+.activity-heading h2 {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin: 0;
+  font: inherit;
 }
 
-.running-codex-list {
+.activity-heading .icon-button {
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+
+.activity-unchecked {
+  margin: 8px;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.activity-unchecked summary {
+  min-height: 24px;
+}
+
+.activity-unchecked ul {
+  padding-left: 16px;
+}
+
+.activity-unchecked li {
+  margin-bottom: 8px;
+}
+
+.activity-unchecked strong, .activity-unchecked span {
+  display: block;
+}
+
+.activity-list {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.running-codex-row.workspace-tree-row {
+.activity-row.workspace-tree-row {
   width: 100%;
   padding: 8px;
   min-height: 50px;

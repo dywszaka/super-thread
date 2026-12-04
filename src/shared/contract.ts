@@ -45,6 +45,7 @@ import type {
   SetupProjectInput,
   TerminalOutput,
   TerminalReplay,
+  TerminalProcessInspection, InspectTerminalActivityInput,
   UpdateProjectInput,
   UpdateRemoteDeviceInput
 } from "./domain";
@@ -128,6 +129,7 @@ export const channels = {
   bindGitHostingConnection: "hosting:bind",
   gitHostingChanged: "hosting:changed",
   createSession: "session:create",
+  inspectTerminalActivity: "session:inspect-activity",
   resumeCodexSession: "codex:resume-session",
   saveTerminalPreset: "device:save-terminal-preset",
   deleteTerminalPreset: "device:delete-terminal-preset",
@@ -393,6 +395,8 @@ export const renameSessionSchema = z.object({
   name: z.string().trim().min(1).max(80)
 }).strict();
 
+export const inspectTerminalActivitySchema = z.object({ scope: z.enum(["local", "remote"]) }).strict();
+
 export const reorderSessionsSchema = z.object({
   workspaceId: z.string().min(1),
   sessionIds: z.array(z.string().min(1)).min(1)
@@ -420,6 +424,7 @@ export const navigateFilePreviewSchema = z.object({ id: z.string().min(1), path:
 export type MenuAction = "settings" | "new-work-thread" | "new-workspace" | "add-project" | "add-device" | "new-terminal" | "close-tab" | "reload-tab";
 
 export interface DesktopBridge {
+  inspectTerminalActivity(input: InspectTerminalActivityInput): Promise<TerminalProcessInspection[]>;
   nativePaneSnapshot(input: NativePaneSnapshotInput): Promise<string | null>;
   setDeviceCodexRecording(input: SetDeviceCodexRecordingInput): Promise<void>;
   browseWorkspaceFiles(input: WorkspaceFileInput): Promise<WorkspaceFileLocation>;
