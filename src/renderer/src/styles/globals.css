@@ -260,10 +260,17 @@ input, textarea, [contenteditable="true"], .selectable {
   color: var(--muted-foreground);
 }
 
-.sidebar-collapse {
+.sidebar-title-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.sidebar-collapse, .sidebar-activity-toggle {
   width: 28px;
   height: 28px;
-  margin-left: auto;
+  flex: none;
   display: grid;
   place-items: center;
   border: 0;
@@ -272,9 +279,34 @@ input, textarea, [contenteditable="true"], .selectable {
   color: var(--muted-foreground);
 }
 
-.sidebar-collapse:hover {
+.sidebar-collapse:hover, .sidebar-activity-toggle:hover {
   background: var(--accent);
   color: var(--foreground);
+}
+
+.sidebar-activity-toggle {
+  border-radius: 50%;
+}
+
+.sidebar-activity-toggle[aria-pressed="true"] {
+  color: var(--ring);
+  background: color-mix(in srgb, var(--ring) 16%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ring);
+}
+
+.sidebar-title.is-compact .thread-type-trigger {
+  padding: 0 2px;
+  gap: 2px;
+  font-size: var(--text-control);
+}
+
+.sidebar-title.is-compact .sidebar-title-actions {
+  gap: 0;
+}
+
+.sidebar-title.is-compact .sidebar-title-actions button {
+  width: 24px;
+  height: 24px;
 }
 
 .sidebar-reopen {
@@ -315,19 +347,6 @@ input, textarea, [contenteditable="true"], .selectable {
   overflow-y: auto;
   overscroll-behavior-y: contain;
   padding: var(--space-2) var(--space-2);
-}
-
-.sidebar-view-switch.segmented {
-  flex: none;
-  margin: 0 8px 8px;
-  height: 32px;
-}
-
-.sidebar-view-switch.segmented button {
-  min-width: 0;
-  min-height: 26px;
-  padding: 0 6px;
-  font-size: var(--text-xs);
 }
 
 .running-codex-heading {

@@ -154,15 +154,30 @@ test("the pinned section defaults open and persists collapse independently", () 
   store.toggleSidebarSection("pinned");
   assert.equal(useWorkbenchStore.getState().collapsedSidebarSections.pinned, false);
 });
+
 test("switching sidebar views preserves the workspace and exact terminal selection", () => {
   const store = useWorkbenchStore.getState();
   store.openWorkspace({ id: "workspace-b", workThreadId: "thread-b" });
   store.setActiveSession("workspace-b", "terminal-b");
-  store.setSidebarView("codex");
-  assert.equal(useWorkbenchStore.getState().sidebarView, "codex");
+  store.setSidebarView("activity");
+  assert.equal(useWorkbenchStore.getState().sidebarView, "activity");
   assert.equal(useWorkbenchStore.getState().activeWorkspaceId, "workspace-b");
   assert.equal(useWorkbenchStore.getState().activeSessionIds["workspace-b"], "terminal-b");
   const persisted = useWorkbenchStore.persist.getOptions().partialize!(useWorkbenchStore.getState()) as { sidebarView: string };
-  assert.equal(persisted.sidebarView, "codex");
-  store.setSidebarView("workspaces");
+  assert.equal(persisted.sidebarView, "activity");
+  store.setSidebarView("workspace");
+});
+
+
+test("Workspace is the default sidebar view and legacy Codex preferences reset without losing navigation", () => {
+  const initial = useWorkbenchStore.getInitialState();
+  assert.equal(initial.sidebarView, "workspace");
+  const merge = useWorkbenchStore.persist.getOptions().merge!;
+  for (const sidebarView of ["codex", "workspaces", undefined]) {
+    const restored = merge({ sidebarView, activeWorkspaceId: "saved-workspace", activeSessionIds: { "saved-workspace": "saved-terminal" } }, initial);
+    assert.equal(restored.sidebarView, "workspace");
+    assert.equal(restored.activeWorkspaceId, "saved-workspace");
+    assert.equal(restored.activeSessionIds["saved-workspace"], "saved-terminal");
+  }
+  assert.equal(merge({ sidebarView: "activity" }, initial).sidebarView, "activity");
 });

@@ -36,8 +36,8 @@ interface WorkbenchState {
   activeSessionIds: Record<string, string>;
   sidebarCollapsed: boolean;
   sidebarWidth: number;
-  sidebarView: "workspaces" | "codex";
-  setSidebarView(view: "workspaces" | "codex"): void;
+  sidebarView: "workspace" | "activity";
+  setSidebarView(view: "workspace" | "activity"): void;
   workspaceDocumentCollapsed: boolean;
   workspaceDocumentWidth: number;
   setWorkspaceDocumentCollapsed(collapsed: boolean): void;
@@ -108,7 +108,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(
     activeSessionIds: {},
     sidebarCollapsed: false,
     sidebarWidth: 240,
-    sidebarView: "workspaces",
+    sidebarView: "workspace",
     setSidebarView: (sidebarView) => set({ sidebarView }),
     workspaceDocumentCollapsed: false,
     workspaceDocumentWidth: 1 / 3,
@@ -178,6 +178,10 @@ export const useWorkbenchStore = create<WorkbenchState>()(
   }), {
     name: "superthread-workbench",
     storage: createJSONStorage(() => typeof window === "undefined" ? memoryStorage : window.localStorage),
+    merge: (persisted, current) => {
+      const saved = persisted as Partial<WorkbenchState> | undefined;
+      return { ...current, ...saved, sidebarView: saved?.sidebarView === "activity" ? "activity" : "workspace" };
+    },
     partialize: (state) => ({
       workThreadType: state.workThreadType,
       scope: state.scope,

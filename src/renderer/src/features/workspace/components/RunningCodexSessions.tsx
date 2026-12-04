@@ -5,8 +5,8 @@ import { useWorkbenchStore } from "../../../state/workbench-store";
 export function RunningCodexSessions({ snapshot }: { snapshot: AppSnapshot }): React.ReactNode {
   const store = useWorkbenchStore();
   const sessions = [...(snapshot.runningCodexSessions ?? [])].sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt));
-  return <nav className="sidebar-scroll no-drag" aria-label="Running Codex sessions">
-    <h2 className="section-heading running-codex-heading">Running Codex <span>{sessions.length}</span></h2>
+  return <nav className="sidebar-scroll no-drag" aria-label="Activity">
+    <h2 className="section-heading running-codex-heading">Activity <span>{sessions.length}</span></h2>
     {sessions.length === 0 && <p className="sidebar-empty">No running Codex sessions. Enable Codex recording on the device, open a new Terminal and run codex.</p>}
     <ul className="scope-list running-codex-list">
       {sessions.map((session) => {

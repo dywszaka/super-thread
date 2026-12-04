@@ -1,4 +1,4 @@
-import { ArrowRightLeft, ListTodo, Archive, CircleCheck, ChevronDown, ChevronLeft, ChevronRight, FolderGit2, Laptop, Layers3, MessagesSquare, MonitorCog, Pencil, Pin, Plus, Server, Settings } from "lucide-react";
+import { ArrowRightLeft, ListFilter, ListTodo, Archive, CircleCheck, ChevronDown, ChevronLeft, ChevronRight, FolderGit2, Laptop, Layers3, MessagesSquare, MonitorCog, Pencil, Pin, Plus, Server, Settings } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { AppSnapshot, ReorderWorkThreadsInput, WorkThread, Workspace } from "@/shared/domain";
@@ -286,15 +286,17 @@ export function Sidebar({ snapshot }: { snapshot: AppSnapshot }): React.ReactNod
 
   return (
     <aside className="sidebar" style={{ width: sidebarWidth, minWidth: sidebarWidth }}>
-      <div className="sidebar-title drag">
+      <div className={`sidebar-title drag ${sidebarWidth < 216 ? "is-compact" : ""}`}>
         <WorkThreadTypeSelect value={selectedType} onChange={(value) => { clearDrag(); setThreadMenu(null); setWorkspaceMenu(null); switchWorkThreadType(value); }} />
-        <button className="sidebar-collapse no-drag" onClick={() => setSidebarCollapsed(true)} title="Hide sidebar"><ChevronLeft size={15} /></button>
+        <div className="sidebar-title-actions no-drag">
+          <button type="button" className="sidebar-activity-toggle" aria-label="Activity view" title="Activity view" aria-pressed={sidebarView === "activity"} onClick={() => {
+            clearDrag(); setThreadMenu(null); setWorkspaceMenu(null);
+            setSidebarView(sidebarView === "activity" ? "workspace" : "activity");
+          }}><ListFilter size={16} aria-hidden="true" /></button>
+          <button type="button" className="sidebar-collapse" onClick={() => setSidebarCollapsed(true)} aria-label="Hide sidebar" title="Hide sidebar"><ChevronLeft size={15} aria-hidden="true" /></button>
+        </div>
       </div>
-      <div className="sidebar-view-switch segmented no-drag" role="group" aria-label="Sidebar view">
-        <button type="button" className={sidebarView === "workspaces" ? "active" : ""} aria-pressed={sidebarView === "workspaces"} onClick={() => setSidebarView("workspaces")}>Workspaces</button>
-        <button type="button" className={sidebarView === "codex" ? "active" : ""} aria-pressed={sidebarView === "codex"} onClick={() => { clearDrag(); setThreadMenu(null); setWorkspaceMenu(null); setSidebarView("codex"); }}>Codex <span>{snapshot.runningCodexSessions?.length ?? 0}</span></button>
-      </div>
-      {sidebarView === "codex" ? <RunningCodexSessions snapshot={snapshot} /> : <>
+      {sidebarView === "activity" ? <RunningCodexSessions snapshot={snapshot} /> : <>
       <nav className="primary-scopes no-drag" aria-label="All items">
         <button className={`scope-row all ${scope.type === "all-workspaces" && !activeWorkspaceId ? "selected" : ""}`} onClick={showAllWorkspaces}><span><Layers3 size={15} /> <em title="All workspaces">All workspaces</em></span><b>{allActiveWorkspaces.length}</b></button>
         <button className={`scope-row all ${scope.type === "all-projects" ? "selected" : ""}`} onClick={showAllProjects}><span><FolderGit2 size={15} /> <em title="All projects">All projects</em></span><b>{snapshot.projects.length}</b></button>
