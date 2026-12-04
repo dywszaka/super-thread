@@ -7,7 +7,7 @@ import { DeviceCommandRunner, ProcessCommandRunner } from "./command-runner";
 import { loginShellArgs, quoteShellArgument } from "./login-shell";
 import { randomBytes } from "node:crypto";
 import { CodexRecordingDecoder, codexRecordingCommand } from "./codex-recording";
-import { TerminalPidDecoder, terminalProcessArgs, terminalPrograms } from "./terminal-processes";
+import { TerminalPidDecoder, terminalProcessArgs, terminalPrograms, terminalForegroundProcessArgs, terminalForegroundPrograms } from "./terminal-processes";
 
 interface LiveSession {
   pty: IPty;
@@ -47,8 +47,8 @@ export function sshTerminalArgs(connection: DeviceConnection, command: string): 
 
 const runLocalProbe = async (program: string, args: string[]): Promise<string> =>
   (await new ProcessCommandRunner().run(program, args, { timeoutMs: 1_500 })).stdout;
-const runRemoteProbe = async (connection: DeviceConnection): Promise<string> =>
-  (await new DeviceCommandRunner(connection).run("ps", terminalProcessArgs, { timeoutMs: 6_000 })).stdout;
+const runRemoteProbe = async (connection: DeviceConnection, args = terminalProcessArgs): Promise<string> =>
+  (await new DeviceCommandRunner(connection).run("ps", args, { timeoutMs: 6_000 })).stdout;
 
 export class TerminalRuntime extends EventEmitter {
   private readonly sessions = new Map<string, LiveSession>();
@@ -113,6 +113,14 @@ export class TerminalRuntime extends EventEmitter {
   }
 
   async inspectPrograms(ids?: string[]): Promise<TerminalProcessInspection[]> {
+    return this.inspectProcessSnapshot(ids, terminalProcessArgs, terminalPrograms);
+  }
+
+  async inspectForegroundPrograms(ids?: string[]): Promise<TerminalProcessInspection[]> {
+    return this.inspectProcessSnapshot(ids, terminalForegroundProcessArgs, terminalForegroundPrograms);
+  }
+
+  private async inspectProcessSnapshot(ids: string[] | undefined, args: string[], parse: (output: string, rootPid: number) => string[]): Promise<TerminalProcessInspection[]> {
     const selected = new Set(ids ?? this.sessions.keys());
     const snapshots = new Map<string, Promise<string>>();
     return (await Promise.all([...this.sessions].filter(([id]) => selected.has(id)).map(async ([sessionId, live]) => {
@@ -123,10 +131,10 @@ export class TerminalRuntime extends EventEmitter {
         const key = live.remote ? `remote:${live.deviceId}` : "local";
         let snapshot = snapshots.get(key);
         if (!snapshot) {
-          snapshot = live.remote ? this.inspectRemote(live.connection) : this.runProbe("ps", terminalProcessArgs);
+          snapshot = live.remote ? this.inspectRemote(live.connection, args) : this.runProbe("ps", args);
           snapshots.set(key, snapshot);
         }
-        programs = terminalPrograms(await snapshot, live.shellPid);
+        programs = parse(await snapshot, live.shellPid);
       } catch (cause) {
         error = cause instanceof Error ? cause.message : String(cause);
       }

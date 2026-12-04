@@ -4,7 +4,7 @@ import type { IPty } from "node-pty";
 import { foregroundProcessIsBusy, sshTerminalArgs, TerminalRuntime } from "../src/main/runtime/terminal-runtime";
 import type { Device, DeviceConnection, Session, Workspace } from "../src/shared/domain";
 import { CODEX_FRAME_PREFIX } from "../src/main/runtime/codex-recording";
-import { terminalProcessArgs, terminalPrograms, TerminalPidDecoder } from "../src/main/runtime/terminal-processes";
+import { terminalProcessArgs, terminalPrograms, TerminalPidDecoder, terminalForegroundProcessArgs, terminalForegroundPrograms } from "../src/main/runtime/terminal-processes";
 
 const session: Session = { id: "terminal", workspaceId: "workspace", name: "Terminal", status: "running", kind: "shell", shell: "ssh", createdAt: "now" };
 const device: Device = { id: "remote", name: "Remote", type: "remote", status: "online", createdAt: "now" };
@@ -165,6 +165,60 @@ test("process inspection excludes an idle login shell, includes foreground/backg
   assert.deepEqual(terminalPrograms("123 1 S -bash\n", 123), []);
   assert.deepEqual(terminalPrograms("123 1 S (bash)\n124 123 S (sleep)\n", 123), ["sleep"]);
   assert.throws(() => terminalPrograms("malformed", 123), /not found/);
+});
+
+test("foreground occupancy excludes background and stopped jobs after the shell regains input", () => {
+  const jobs = "124 123 124 124 S /usr/bin/node\n125 124 124 124 S /usr/bin/node\n126 123 126 124 S /bin/sleep\n127 123 127 124 T /usr/bin/vim\n128 123 124 124 Z dead\n129 999 124 124 S unrelated\n";
+  assert.deepEqual(terminalForegroundPrograms("123 1 123 124 Ss /bin/zsh\n" + jobs, 123), ["node"]);
+  assert.deepEqual(terminalForegroundPrograms("123 1 123 123 Ss /bin/zsh\n" + jobs, 123), []);
+  assert.deepEqual(terminalForegroundPrograms("123 1 123 127 Ss /bin/zsh\n" + jobs, 123), []);
+  assert.throws(() => terminalForegroundPrograms("123 1 123 -1 Ss /bin/zsh\n", 123), /unavailable/);
+  assert.throws(() => terminalForegroundPrograms("unsupported output", 123), /not found/);
+});
+
+test("local Activity reads foreground groups, while quit retains its complete process-tree check", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const terminal = fakePty();
+  let occupied = true;
+  const runtime = new TerminalRuntime(async (_program, args) => {
+    if (args[0] !== "-A") return "123 123";
+    if (args === terminalForegroundProcessArgs) {
+      return `123 1 123 ${occupied ? 124 : 123} Ss /bin/zsh\n124 123 124 124 S node\n125 123 125 123 T vim\n`;
+    }
+    assert.deepEqual(args, terminalProcessArgs);
+    return "123 1 Ss /bin/zsh\n124 123 S node\n125 123 T vim\n";
+  }, () => terminal.instance);
+  runtime.create(session, workspace, { ...device, type: "local" }, { ...connection, transport: "local" });
+  assert.deepEqual((await runtime.inspectForegroundPrograms())[0]?.programs, ["node"]);
+  occupied = false;
+  assert.deepEqual((await runtime.inspectForegroundPrograms())[0]?.programs, []);
+  assert.deepEqual((await runtime.inspectPrograms())[0]?.programs, ["node", "vim"]);
+  runtime.kill(session.id);
+});
+
+test("remote foreground checks batch by device and do not schedule SSH probes", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const terminals = [fakePty(), fakePty()];
+  let created = 0;
+  let probes = 0;
+  const runtime = new TerminalRuntime(undefined, (_program, args) => {
+    const terminal = terminals[created++]!;
+    const token = /superthread-terminal;([a-f0-9]{48});/.exec((args as string[]).at(-1)!)![1];
+    const pid = created === 1 ? 456 : 789;
+    queueMicrotask(() => terminal.output(`\x1b]777;superthread-terminal;${token};${pid}\x07`));
+    return terminal.instance;
+  }, async (_connection, args) => {
+    probes++;
+    assert.deepEqual(args, terminalForegroundProcessArgs);
+    return "456 1 456 500 Ss bash\n500 456 500 500 S node\n789 1 789 789 Ss zsh\n790 789 790 789 T vim\n";
+  });
+  runtime.create(session, workspace, device, connection);
+  runtime.create({ ...session, id: "idle" }, workspace, device, connection);
+  await Promise.resolve();
+  assert.deepEqual((await runtime.inspectForegroundPrograms()).map((item) => item.programs), [["node"], []]);
+  t.mock.timers.tick(60_000);
+  assert.equal(probes, 1);
+  runtime.kill(session.id); runtime.kill("idle");
 });
 
 test("remote PID announcement is stripped across every chunk boundary and accepts only its own token", () => {

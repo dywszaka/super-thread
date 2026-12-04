@@ -25,13 +25,19 @@ async function fixture() {
     ["remote-job", { sessionId: "remote-job", programs: ["python3"] }],
     ["unchecked", { sessionId: "unchecked", programs: [], error: "SSH timed out" }]
   ]);
+  const foreground = new Map(results);
+  foreground.set("background", { sessionId: "background", programs: [] });
+  foreground.set("stopped", { sessionId: "stopped", programs: [] });
   const live = new Set(results.keys());
   const calls: Array<string[] | undefined> = [];
   const terminals = Object.assign(new EventEmitter(), {
     has: (id: string) => live.has(id),
     inspectPrograms: async (ids?: string[]) => {
-      calls.push(ids);
       return [...results.values()].filter((item) => !ids || ids.includes(item.sessionId));
+    },
+    inspectForegroundPrograms: async (ids?: string[]) => {
+      calls.push(ids);
+      return [...foreground.values()].filter((item) => !ids || ids.includes(item.sessionId));
     }
   }) as unknown as TerminalRuntime;
   const service = new WorkspaceService(store, terminals);
@@ -46,21 +52,23 @@ async function fixture() {
       draft.sessions.push({ id, name: id, workspaceId: id === "remote-job" || id === "unchecked" ? "remote-workspace" : "local-workspace", status: "running", shell: "zsh", activityStatus: id === "idle" ? "busy" : "idle", createdAt: "now" });
     }
   });
-  return { service, store, path, results, live, calls, terminals };
+  return { service, store, path, results, foreground, live, calls, terminals };
 }
 
-test("Activity and quit use identical confirmed process results, excluding idle shells and separating unchecked terminals", async () => {
+test("Activity only includes foreground occupancy while quit still checks background and stopped jobs", async () => {
   const f = await fixture();
   await f.service.inspectTerminalActivity({ scope: "local" });
   assert.deepEqual(f.calls[0]?.sort(), ["background", "foreground", "idle", "stopped"]);
   const local = f.service.snapshot();
-  assert.deepEqual([...activeTerminalIds(local)].sort(), ["background", "foreground", "stopped"]);
+  assert.deepEqual([...activeTerminalIds(local)].sort(), ["foreground"]);
   const quit = await f.service.inspectTerminalPrograms();
   assert.deepEqual(quit.running.sort(), ["local-workspace / background — sleep", "local-workspace / foreground — node", "local-workspace / stopped — vim", "remote-workspace / remote-job — python3"]);
   assert.deepEqual(quit.unchecked, ["remote-workspace / unchecked — SSH timed out"]);
+  assert.deepEqual([...activeTerminalIds(f.service.snapshot())], ["foreground"], "Quit must not overwrite Activity with background jobs");
+  await f.service.inspectTerminalActivity({ scope: "remote" });
   const entries = activityEntries(f.service.snapshot());
-  assert.deepEqual(entries.map((item) => item.terminal.id).sort(), ["background", "foreground", "remote-job", "stopped"]);
-  assert.ok(entries.find((item) => item.terminal.id === "background")?.context.includes("sleep"));
+  assert.deepEqual(entries.map((item) => item.terminal.id).sort(), ["foreground", "remote-job"]);
+  assert.ok(entries.find((item) => item.terminal.id === "foreground")?.context.includes("node"));
   assert.equal(f.store.snapshot().terminalPrograms, undefined);
   assert.equal((await new JsonStore(f.path).load()).terminalPrograms, undefined);
 });
@@ -70,12 +78,12 @@ test("local refreshes preserve remote results without remote probes, and fresh i
   await f.service.inspectTerminalActivity({ scope: "remote" });
   assert.deepEqual(f.calls[0]?.sort(), ["remote-job", "unchecked"]);
   await f.service.inspectTerminalActivity({ scope: "local" });
-  f.results.set("background", { sessionId: "background", programs: [] });
+  f.foreground.set("foreground", { sessionId: "foreground", programs: [] });
   await f.service.inspectTerminalActivity({ scope: "local" });
   assert.equal(f.calls.filter((ids) => ids?.includes("remote-job")).length, 1);
   assert.equal(activeTerminalIds(f.service.snapshot()).has("remote-job"), true);
-  assert.equal(activeTerminalIds(f.service.snapshot()).has("background"), false);
-  f.results.set("unchecked", { sessionId: "unchecked", programs: [] });
+  assert.equal(activeTerminalIds(f.service.snapshot()).has("foreground"), false);
+  f.foreground.set("unchecked", { sessionId: "unchecked", programs: [] });
   await f.service.inspectTerminalActivity({ scope: "remote" });
   assert.equal(f.service.snapshot().terminalPrograms?.some((item) => item.error), false);
   assert.equal(f.service.snapshot().terminalPrograms?.some((item) => item.sessionId === "unchecked"), false);
@@ -85,7 +93,7 @@ test("concurrent Activity refreshes coalesce and an exit during inspection canno
   const f = await fixture();
   let resolve!: (value: TerminalProcessInspection[]) => void;
   let calls = 0;
-  f.terminals.inspectPrograms = async () => {
+  f.terminals.inspectForegroundPrograms = async () => {
     calls++;
     return new Promise((done) => { resolve = done; });
   };
@@ -121,14 +129,14 @@ test("a remote terminal added during a pending check is inspected afterwards wit
   const f = await fixture();
   let resolve!: (value: TerminalProcessInspection[]) => void;
   let calls = 0;
-  f.terminals.inspectPrograms = async (ids) => {
+  f.terminals.inspectForegroundPrograms = async (ids) => {
     calls++;
     if (calls === 1) return new Promise((done) => { resolve = done; });
-    return [...f.results.values()].filter((item) => ids?.includes(item.sessionId));
+    return [...f.foreground.values()].filter((item) => ids?.includes(item.sessionId));
   };
   const first = f.service.inspectTerminalActivity({ scope: "remote" });
   f.live.add("remote-extra");
-  f.results.set("remote-extra", { sessionId: "remote-extra", programs: ["node"] });
+  f.foreground.set("remote-extra", { sessionId: "remote-extra", programs: ["node"] });
   await f.store.update((draft) => {
     draft.sessions.push({ id: "remote-extra", name: "new remote", workspaceId: "remote-workspace", status: "running", shell: "ssh", createdAt: "now" });
   });

@@ -36,7 +36,7 @@ export function ActivityList({ snapshot }: { snapshot: AppSnapshot }): React.Rea
     </div>
     {remoteIds.length > 0 && <p className="sidebar-empty">Remote terminals are checked when you open Activity or refresh.</p>}
     {(local.isError || remote.isError) && <p className="sidebar-empty" role="status">Could not refresh terminal activity. Try Refresh again.</p>}
-    {entries.length === 0 && <p className="sidebar-empty">{refreshing ? "Checking terminal activity…" : "No active terminals. Running programs and recorded Codex sessions appear here."}</p>}
+    {entries.length === 0 && <p className="sidebar-empty">{refreshing ? "Checking terminal activity…" : "No active terminals. Foreground programs occupying the shell and recorded Codex sessions appear here."}</p>}
     <ul className="scope-list activity-list">
       {entries.map(({ key, terminal, workspace, title, context, tooltip }) => {
         const selected = store.activeWorkspaceId === workspace.id && store.activeSessionIds[workspace.id] === terminal.id;

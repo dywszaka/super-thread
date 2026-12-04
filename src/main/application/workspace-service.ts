@@ -1447,7 +1447,7 @@ export class WorkspaceService extends EventEmitter {
     if (this.windowOpen) this.tunnels.reconnectAll();
   }
   async inspectTerminalPrograms(ids?: string[]): Promise<{ running: string[]; unchecked: string[] }> {
-    const inspections = await this.inspectAndRememberTerminalPrograms(ids);
+    const inspections = await this.terminals.inspectPrograms(ids);
     const snapshot = this.snapshot();
     const result = { running: [] as string[], unchecked: [] as string[] };
     for (const inspection of inspections) {
@@ -1475,14 +1475,14 @@ export class WorkspaceService extends EventEmitter {
       return pending.key === key ? pending.result : pending.result.then(() => this.inspectTerminalActivity(input));
     }
     const ids = sessions.map((session) => session.id);
-    const inspection = this.inspectAndRememberTerminalPrograms(ids).finally(() => this.pendingActivityInspections.delete(input.scope));
+    const inspection = this.inspectAndRememberTerminalActivity(ids).finally(() => this.pendingActivityInspections.delete(input.scope));
     this.pendingActivityInspections.set(input.scope, { key, result: inspection });
     return inspection;
   }
 
-  private async inspectAndRememberTerminalPrograms(ids?: string[]): Promise<TerminalProcessInspection[]> {
-    // Activity and close/quit consume the very same fresh process-tree inspection.
-    const inspections = await this.terminals.inspectPrograms(ids);
+  private async inspectAndRememberTerminalActivity(ids: string[]): Promise<TerminalProcessInspection[]> {
+    // Activity means the shell is occupied; quit separately includes background/stopped jobs.
+    const inspections = await this.terminals.inspectForegroundPrograms(ids);
     let changed = false;
     const live = inspections.filter((item) => this.terminals.has(item.sessionId));
     for (const item of live) {
