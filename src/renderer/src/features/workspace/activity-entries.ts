@@ -1,12 +1,13 @@
 import type { AppSnapshot, Session, Workspace } from "@/shared/domain";
 
-interface ActivityEntry {
+export interface ActivityEntry {
   key: string;
   terminal: Session;
   workspace: Workspace;
   title: string;
   context: string;
   tooltip: string;
+  codex?: boolean;
 }
 
 export function activityEntries(snapshot: AppSnapshot): ActivityEntry[] {
@@ -20,12 +21,17 @@ export function activityEntries(snapshot: AppSnapshot): ActivityEntry[] {
     const device = snapshot.devices.find((item) => item.id === workspace.deviceId);
     const project = snapshot.projects.find((item) => item.id === workspace.projectId);
     const context = [detail, workspace.name, device?.name, project?.name, thread?.name].filter(Boolean).join(" · ");
-    entries.push({ key, terminal, workspace, title, context, tooltip: [title, context, cwd ?? terminal.cwd, codexId].filter(Boolean).join("\n") });
+    entries.push({ key, terminal, workspace, title, context, tooltip: [title, context, cwd ?? terminal.cwd, codexId].filter(Boolean).join("\n"), codex: Boolean(codexId) });
     return true;
   };
   for (const item of [...(snapshot.runningCodexSessions ?? [])].sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt))) {
-    const name = snapshot.sessions.find((session) => session.id === item.terminalId)?.name;
-    if (add(item.terminalId, `${item.terminalId}:${item.runId}`, item.title || `Codex · ${item.codexSessionId.slice(0, 8)}`, name, item.cwd, item.codexSessionId)) {
+    const terminal = snapshot.sessions.find((session) => session.id === item.terminalId);
+    const workspace = snapshot.workspaces.find((workspace) => workspace.id === terminal?.workspaceId);
+    const thread = snapshot.workThreads.find((thread) => thread.id === workspace?.workThreadId);
+    const saved = thread?.codexSessions?.find((record) => record.codexSessionId === item.codexSessionId &&
+      record.projectId === workspace?.projectId && record.deviceId === workspace?.deviceId);
+    const title = (item.sessionTitle ?? saved?.sessionTitle) || item.title || saved?.title || `Codex · ${item.codexSessionId.slice(0, 8)}`;
+    if (add(item.terminalId, `${item.terminalId}:${item.runId}`, title, terminal?.name, item.cwd, item.codexSessionId)) {
       codexTerminals.add(item.terminalId);
     }
   }

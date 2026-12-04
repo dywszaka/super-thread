@@ -399,6 +399,26 @@ input, textarea, [contenteditable="true"], .selectable {
   min-height: 50px;
 }
 
+.activity-title-tooltip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: max-content;
+  max-width: min(420px, calc(100vw - 16px));
+  max-height: min(240px, calc(100vh - 16px));
+  padding: 10px 12px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  color: var(--foreground);
+  box-shadow: var(--shadow);
+  font-size: var(--text-control);
+  line-height: 1.5;
+}
+
 .section-heading {
   height: 34px;
   display: flex;

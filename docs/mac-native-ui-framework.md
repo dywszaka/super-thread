@@ -816,7 +816,7 @@ Features
 
 ## 15. SuperThread 当前视觉实现规范
 
-侧栏默认 Workspace 视图，标题栏右侧提供圆形 Activity 图标按钮，参考 Codex 的活动视图入口；不显示 tab 或 segmented 切换栏。点击切换 Activity，再次点击返回 Workspace；选中时使用 ring 语义色的图标、浅填充及内边框，以原生 button 与 aria-pressed 表达状态，保留 Activity view 可访问名称、悬停提示、Tab / Enter / Space、focus-visible 和 no-drag。Activity 同时显示运行中的 Codex 与被前台程序占用的普通 Terminal，标题为 Activity 与去重数量，旁边提供带可访问名称的 24px Refresh 图标按钮，检查期间禁用重复刷新；远程存在时提示打开视图或 Refresh 后更新。无法检查的终端在原生 details/summary 中单独列出，不计入 active 数量。空态同时说明普通程序与 Codex 会话。底部 Settings 固定，列表使用有名称的 nav、ul/li 和双行终端按钮；选中项使用 aria-current、--accent，长摘要、程序名和上下文省略并在 title 展示完整信息。标题栏保留 56px 高度及 76px 交通灯安全区；侧栏窄于 216px 时使用 24px 图标按钮与紧凑 Work / Life 触发器，184px 下不重叠。切换视图不移动内容区，最窄侧栏及浅/深色均需验证。
+侧栏默认 Workspace 视图，标题栏右侧提供圆形 Activity 图标按钮，参考 Codex 的活动视图入口；不显示 tab 或 segmented 切换栏。点击切换 Activity，再次点击返回 Workspace；选中时使用 ring 语义色的图标、浅填充及内边框，以原生 button 与 aria-pressed 表达状态，保留 Activity view 可访问名称、悬停提示、Tab / Enter / Space、focus-visible 和 no-drag。Activity 同时显示运行中的 Codex 与被前台程序占用的普通 Terminal，标题为 Activity 与去重数量，旁边提供带可访问名称的 24px Refresh 图标按钮，检查期间禁用重复刷新；远程存在时提示打开视图或 Refresh 后更新。无法检查的终端在原生 details/summary 中单独列出，不计入 active 数量。空态同时说明普通程序与 Codex 会话。底部 Settings 固定，列表使用有名称的 nav、ul/li 和双行终端按钮；选中项使用 aria-current、--accent，Codex 优先使用会话名称，名称缺失时回退提问摘要或短 ID；标题保持单行并省略。Codex 条目悬停 350ms 或键盘聚焦显示完整标题提示框，使用带 role=tooltip 的原生 popover，支持移入阅读、Escape、失焦及点击外部关闭；Electron 33 不支持 hint 模式，使用 manual popover 配合显式状态和事件处理补齐单一提示框及关闭行为，不抢焦点，点击条目继续切换终端。提示框按视口限制尺寸、长词换行并允许滚动，同时作为原生 Browser/文件预览的覆盖遮挡区。普通程序名和上下文省略并在 title 展示完整信息。标题栏保留 56px 高度及 76px 交通灯安全区；侧栏窄于 216px 时使用 24px 图标按钮与紧凑 Work / Life 触发器，184px 下不重叠。切换视图不移动内容区，最窄侧栏及浅/深色均需验证。
 
 Codex 采集说明以普通 `codex` 同时记录与保留桌面共享为默认路径；空列表提示开启设备记录并打开新 Terminal。只有可选的显式 `--no-daemon` 模式需要 `/hooks` 信任提示，不能让用户以为共享模式必须关闭 daemon。
 

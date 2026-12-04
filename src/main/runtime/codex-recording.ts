@@ -8,11 +8,11 @@ export const CODEX_FRAME_PREFIX = "\x1b]777;superthread-codex;";
 const eventSchema = z.object({
   token: z.string().regex(/^[a-f0-9]{48}$/),
   id: z.string().regex(/^[A-Za-z0-9_-]{1,160}$/),
-  event: z.enum(["SessionStart", "UserPromptSubmit", "LaunchEnd"]),
+  event: z.enum(["SessionStart", "UserPromptSubmit", "SessionTitle", "LaunchEnd"]),
   runId: z.string().regex(/^[a-f0-9]{32}$/).optional(),
   cwd: z.string().max(8192),
-  title: z.string().max(320).optional()
-}).strict();
+  title: z.string().max(8192).optional()
+}).strict().refine((value) => value.event === "SessionTitle" || (value.title?.length ?? 0) <= 320);
 export type CodexRecordingEvent = Omit<z.infer<typeof eventSchema>, "token"> & { terminalId: string };
 
 export function codexRecordingCommand(mode: "install" | "bootstrap", token?: string, startupCommand?: string): string {
@@ -54,12 +54,12 @@ export class CodexRecordingDecoder {
       const end = this.pending.indexOf("\x07", CODEX_FRAME_PREFIX.length);
       if (end < 0) {
         // Abandon a malformed frame rather than indefinitely hiding later output.
-        if (this.pending.length > 16_384) this.pending = "";
+        if (this.pending.length > 65_536) this.pending = "";
         return output;
       }
       const encoded = this.pending.slice(CODEX_FRAME_PREFIX.length, end);
       this.pending = this.pending.slice(end + 1);
-      if (encoded.length > 16_384 || !/^[A-Za-z0-9+/]*={0,2}$/.test(encoded)) continue;
+      if (encoded.length > 65_536 || !/^[A-Za-z0-9+/]*={0,2}$/.test(encoded)) continue;
       try {
         const result = eventSchema.safeParse(JSON.parse(Buffer.from(encoded, "base64").toString("utf8")));
         if (result.success && result.data.token === this.token) {

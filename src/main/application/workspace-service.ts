@@ -305,6 +305,8 @@ export class WorkspaceService extends EventEmitter {
   }
 
   async recordCodexSession(event: CodexRecordingEvent): Promise<void> {
+    const observedTitle = event.title?.replace(/[\u0000-\u001f\u007f]/g, " ").trim();
+    const isSessionTitle = event.event === "SessionTitle";
     if (event.runId) {
       const key = JSON.stringify([event.terminalId, event.runId]);
       if (event.event === "LaunchEnd") {
@@ -320,8 +322,10 @@ export class WorkspaceService extends EventEmitter {
         if (event.event === "SessionStart" || !previous || previous.codexSessionId === event.id) {
           const saved = snapshot.workThreads.find((item) => item.id === workspace.workThreadId)?.codexSessions?.find((item) =>
             item.codexSessionId === event.id && item.deviceId === workspace.deviceId && item.projectId === workspace.projectId);
-          const title = (previous?.codexSessionId === event.id ? previous.title : undefined) || saved?.title || event.title?.replace(/[\u0000-\u001f\u007f]/g, " ").trim();
-          this.runningCodex.set(key, { runId: event.runId, terminalId: terminal.id, codexSessionId: event.id, cwd: event.cwd, title, lastSeenAt: now() });
+          const current = previous?.codexSessionId === event.id ? previous : undefined;
+          const title = current?.title || saved?.title || (isSessionTitle ? undefined : observedTitle);
+          const sessionTitle = isSessionTitle ? observedTitle ?? "" : current?.sessionTitle ?? saved?.sessionTitle;
+          this.runningCodex.set(key, { runId: event.runId, terminalId: terminal.id, codexSessionId: event.id, cwd: event.cwd, title, sessionTitle, lastSeenAt: now() });
           this.changed();
         }
       }
@@ -339,14 +343,16 @@ export class WorkspaceService extends EventEmitter {
       const existing = records.find((item) => item.deviceId === device.id && item.codexSessionId === event.id && item.projectId === project.id);
       const timestamp = now();
       // Only the first submitted prompt supplies a display label; no transcript is imported.
-      const title = event.title?.replace(/[\u0000-\u001f\u007f]/g, " ").trim();
+      const title = isSessionTitle ? undefined : observedTitle;
       if (existing) {
         existing.lastSeenAt = timestamp;
+        if (isSessionTitle) existing.sessionTitle = observedTitle ?? "";
         if (!existing.title && title) Object.assign(existing, { title, titleSource: "prompt" });
       } else {
         records.push({ codexSessionId: event.id, projectId: project.id, projectName: project.name, projectCode: project.code,
           deviceId: device.id, deviceName: device.name, workspaceId: workspace.id, workspaceName: workspace.name,
           terminalId: terminal.id, cwd: event.cwd, ...(title ? { title, titleSource: "prompt" as const } : {}),
+          ...(isSessionTitle ? { sessionTitle: observedTitle ?? "" } : {}),
           firstSeenAt: timestamp, lastSeenAt: timestamp });
       }
       recorded = true;

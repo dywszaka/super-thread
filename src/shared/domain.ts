@@ -92,6 +92,7 @@ export interface CodexSessionRecord {
   cwd: string;
   title?: string;
   titleSource?: "prompt";
+  sessionTitle?: string;
   firstSeenAt: string;
   lastSeenAt: string;
 }
@@ -105,6 +106,7 @@ export interface RunningCodexSession {
   codexSessionId: string;
   cwd: string;
   title?: string;
+  sessionTitle?: string;
   lastSeenAt: string;
 }
 

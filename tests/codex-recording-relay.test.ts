@@ -81,6 +81,38 @@ print("ATTRIBUTION_OK")
   assert.match(stdout, /ATTRIBUTION_OK/);
 });
 
+test("native names and rename notifications only update confirmed user threads", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "superthread-titles-"));
+  const helper = join(directory, "collector.py");
+  await writeFile(helper, codexRecordingScript);
+  const { stdout } = await exec("python3", ["-c", `
+import json, runpy, sys
+Observer = runpy.run_path(sys.argv[1])["ConversationObserver"]
+records = []
+observer = Observer(lambda *event: records.append(event))
+def observe(message, outgoing=False): observer.observe(json.dumps(message), outgoing)
+def rename(thread_id, title): observe({"method": "thread/name/updated", "params": {"threadId": thread_id, "threadName": title}})
+rename("owned", "Not confirmed yet")
+for method in ("thread/start", "thread/resume", "thread/fork"):
+    observe({"id": method, "method": method, "params": {"cwd": "/same"}}, True)
+    observe({"id": method, "result": {"thread": {"id": "owned", "cwd": "/same", "name": "完整标题🚀" * 100}}})
+    assert records[-1] == ("owned", "SessionTitle", "/same", "完整标题🚀" * 100)
+observe({"id": "helper", "method": "thread/start", "params": {"cwd": "/same"}}, True)
+observe({"id": "helper", "result": {"thread": {"id": "helper", "cwd": "/same", "ephemeral": True, "name": "Helper title"}}})
+count = len(records)
+for thread_id in ("foreign", "helper", [], {}): rename(thread_id, "Ignored")
+for invalid in (17, {}, "x" * 4097): rename("owned", invalid)
+assert len(records) == count
+rename("owned", "Renamed title")
+assert records[-1] == ("owned", "SessionTitle", "/same", "Renamed title")
+for empty in ("", None):
+    rename("owned", empty)
+    assert records[-1] == ("owned", "SessionTitle", "/same", "")
+print("NATIVE_TITLES_OK")
+`, helper]);
+  assert.match(stdout, /NATIVE_TITLES_OK/);
+});
+
 test("ephemeral helper threads never record sessions or prompts, even on the user's connection", async () => {
   const directory = await mkdtemp(join(tmpdir(), "superthread-ephemeral-"));
   const helper = join(directory, "collector.py");

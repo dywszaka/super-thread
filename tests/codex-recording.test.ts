@@ -33,11 +33,22 @@ test("OSC decoder rejects foreign tokens and malformed/oversized metadata", () =
   const events: unknown[] = [];
   const decoder = new CodexRecordingDecoder(token, (data) => events.push(data));
   assert.equal(decoder.feed(frame({ ...event, token: "cd".repeat(24) }) + `${CODEX_FRAME_PREFIX}not base64\x07normal`), "normal");
-  assert.equal(decoder.feed(`${CODEX_FRAME_PREFIX}${"x".repeat(20_000)}`), "");
+  assert.equal(decoder.feed(`${CODEX_FRAME_PREFIX}${"x".repeat(80_000)}`), "");
   assert.equal(decoder.feed("rest\x07after"), "rest\x07after");
   assert.equal(decoder.feed(frame({ ...event, token, injected: true })), "");
   assert.equal(decoder.feed(frame({ ...event, token, runId: "invalid" })), "");
+  assert.equal(decoder.feed(frame({ ...event, token, title: "x".repeat(321) })), "");
+  assert.equal(decoder.feed(frame({ ...event, token, event: "SessionTitle", title: "x".repeat(8193) })), "");
   assert.deepEqual(events, []);
+});
+
+test("session title metadata preserves long Unicode names across chunks", () => {
+  const events: unknown[] = [];
+  const decoder = new CodexRecordingDecoder(token, (data) => events.push(data));
+  const named = { ...event, event: "SessionTitle", title: "会话标题🚀".repeat(500) };
+  const wire = frame({ ...named, token });
+  for (let offset = 0; offset < wire.length; offset += 113) assert.equal(decoder.feed(wire.slice(offset, offset + 113)), "");
+  assert.deepEqual(events, [named]);
 });
 
 test("collector installation preserves user hooks and handles quoted paths idempotently", async () => {
@@ -315,6 +326,30 @@ test("live Codex attachments follow the current invocation and terminal, indepen
   await service.recordCodexSession({ ...start, terminalId: "terminal-b" });
   assert.equal(service.snapshot().runningCodexSessions?.length, 1, "Standalone workspaces also expose live attachments");
   assert.equal(service.snapshot().workThreads[1]?.codexSessions?.length, 1, "Standalone sessions do not create Work Thread history");
+});
+
+test("native titles rename and clear independently of prompt summaries and survive reload", async () => {
+  const { service, store, live, path } = await setup();
+  await service.setDeviceCodexRecording({ deviceId: "local", enabled: true });
+  await store.update((draft) => { draft.sessions[0]!.status = "running"; });
+  live.add("terminal-a");
+  const start: CodexRecordingEvent = { ...event, terminalId: "terminal-a", runId: "ab".repeat(16) };
+  await service.recordCodexSession(start);
+  await service.recordCodexSession({ ...start, event: "UserPromptSubmit", title: "Original prompt summary" });
+  const title = "完整会话标题🚀".repeat(100);
+  await service.recordCodexSession({ ...start, event: "SessionTitle", title });
+  assert.equal(service.snapshot().runningCodexSessions?.[0]?.sessionTitle, title);
+  assert.equal(service.snapshot().runningCodexSessions?.[0]?.title, "Original prompt summary");
+  assert.equal((await new JsonStore(path).load()).workThreads[0]?.codexSessions?.[0]?.sessionTitle, title);
+  await service.recordCodexSession({ ...start, event: "SessionTitle", title: "Renamed" });
+  assert.equal(service.snapshot().runningCodexSessions?.[0]?.sessionTitle, "Renamed");
+  await service.recordCodexSession({ ...start, event: "SessionTitle", title: "" });
+  assert.equal(service.snapshot().runningCodexSessions?.[0]?.sessionTitle, "");
+  assert.equal(store.snapshot().workThreads[0]?.codexSessions?.[0]?.title, "Original prompt summary");
+  await service.recordCodexSession({ ...start, id: "forked" });
+  await service.recordCodexSession({ ...start, event: "SessionTitle", title: "Delayed old title" });
+  assert.equal(service.snapshot().runningCodexSessions?.[0]?.codexSessionId, "forked");
+  assert.equal(service.snapshot().runningCodexSessions?.[0]?.sessionTitle, undefined);
 });
 
 test("legacy metadata and exited shells never invent a running Codex session", async () => {

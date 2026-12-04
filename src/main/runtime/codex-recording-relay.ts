@@ -48,6 +48,11 @@ class ConversationObserver:
             pass
 
     def message(self, message, outgoing):
+        if not outgoing and message.get("method") == "thread/name/updated":
+            params = message.get("params")
+            if isinstance(params, dict) and isinstance(params.get("threadId"), str) and params["threadId"] in self.threads:
+                self.record_title(params["threadId"], params.get("threadName"))
+            return
         request_id = message.get("id")
         if type(request_id) not in (str, int):
             return
@@ -98,12 +103,21 @@ class ConversationObserver:
                 self.threads.pop(next(iter(self.threads)))
             self.threads[thread_id] = cwd[:4096]
             self.emit(thread_id, "SessionStart", cwd[:4096], None)
+            if "name" in thread:
+                self.record_title(thread_id, thread["name"])
         elif thread_id in self.threads:
             if method == "turn/start" and not isinstance(result.get("turn"), dict):
                 return
             if method == "turn/steer" and not isinstance(result.get("turnId"), str):
                 return
             self.emit(thread_id, "UserPromptSubmit", self.threads[thread_id], title)
+
+    def record_title(self, thread_id, title):
+        if title is not None and (not isinstance(title, str) or len(title) > 4096):
+            return
+        # Names are metadata, not prompt summaries; preserve the complete valid name.
+        title = re.sub(r"[\x00-\x1f\x7f]", " ", title or "").strip()
+        self.emit(thread_id, "SessionTitle", self.threads[thread_id], title)
 
 class WebSocketObserver:
     def __init__(self, observer, outgoing):

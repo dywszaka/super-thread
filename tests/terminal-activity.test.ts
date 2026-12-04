@@ -125,6 +125,25 @@ test("Codex rows suppress duplicate terminal rows, and archived running terminal
   assert.deepEqual(visibleWorkspaces(snapshot, { type: "work-thread", id: "thread" }), []);
 });
 
+test("Activity prefers native conversation names with scoped history and prompt fallbacks", async () => {
+  const snapshot = (await fixture()).service.snapshot();
+  const runtime = { terminalId: "foreground", runId: "ab".repeat(16), codexSessionId: "conversation", title: "Prompt summary", cwd: "/tmp", lastSeenAt: "now", sessionTitle: "完整标题".repeat(100) };
+  snapshot.runningCodexSessions = [runtime];
+  const record = { codexSessionId: "conversation", workspaceId: "local-workspace", projectId: "p", projectName: "Project", projectCode: "project", deviceId: "dev_local", deviceName: "Local", workspaceName: "Workspace", terminalId: "foreground", cwd: "/tmp", firstSeenAt: "now", lastSeenAt: "now", title: "Saved prompt", sessionTitle: "Saved native name" };
+  snapshot.workThreads[0]!.codexSessions = [record];
+  assert.equal(activityEntries(snapshot)[0]?.title, runtime.sessionTitle);
+  delete (runtime as { sessionTitle?: string }).sessionTitle;
+  assert.equal(activityEntries(snapshot)[0]?.title, "Saved native name");
+  runtime.sessionTitle = "";
+  assert.equal(activityEntries(snapshot)[0]?.title, "Prompt summary", "Clearing the live name must not restore stale history");
+  delete (runtime as { sessionTitle?: string }).sessionTitle;
+  record.deviceId = "ssh";
+  assert.equal(activityEntries(snapshot)[0]?.title, "Prompt summary", "A same-ID record on another device is unrelated");
+  record.deviceId = "dev_local";
+  snapshot.workspaces[0]!.workThreadId = "another-thread";
+  assert.equal(activityEntries(snapshot)[0]?.title, "Prompt summary", "A same-ID record in another thread is unrelated");
+});
+
 test("a remote terminal added during a pending check is inspected afterwards without parallel SSH checks", async () => {
   const f = await fixture();
   let resolve!: (value: TerminalProcessInspection[]) => void;

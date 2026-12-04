@@ -1,11 +1,14 @@
-import { RefreshCw, Terminal } from "lucide-react";
+import { RefreshCw } from "lucide-react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { AppSnapshot } from "@/shared/domain";
 import { useWorkbenchStore } from "../../../state/workbench-store";
 import { activityEntries } from "../activity-entries";
+import { ActivityRow } from "./ActivityRow";
 
 export function ActivityList({ snapshot }: { snapshot: AppSnapshot }): React.ReactNode {
   const store = useWorkbenchStore();
+  const [tooltipKey, setTooltipKey] = useState<string | null>(null);
   const idsFor = (type: "local" | "remote"): string[] => snapshot.sessions.filter((session) => {
     const workspace = snapshot.workspaces.find((item) => item.id === session.workspaceId);
     return session.status === "running" && snapshot.devices.some((device) => device.id === workspace?.deviceId && device.type === type);
@@ -38,19 +41,10 @@ export function ActivityList({ snapshot }: { snapshot: AppSnapshot }): React.Rea
     {(local.isError || remote.isError) && <p className="sidebar-empty" role="status">Could not refresh terminal activity. Try Refresh again.</p>}
     {entries.length === 0 && <p className="sidebar-empty">{refreshing ? "Checking terminal activity…" : "No active terminals. Foreground programs occupying the shell and recorded Codex sessions appear here."}</p>}
     <ul className="scope-list activity-list">
-      {entries.map(({ key, terminal, workspace, title, context, tooltip }) => {
-        const selected = store.activeWorkspaceId === workspace.id && store.activeSessionIds[workspace.id] === terminal.id;
-        return <li key={key}>
-          <button type="button" className={`workspace-tree-row activity-row ${selected ? "selected" : ""}`} aria-current={selected ? "page" : undefined}
-            title={tooltip} onClick={() => {
-              store.openWorkspace(workspace);
-              store.setActiveSession(workspace.id, terminal.id);
-            }}>
-            <Terminal size={14} aria-hidden="true" />
-            <span className="workspace-tree-label"><strong>{title}</strong><small>{context}</small></span>
-          </button>
-        </li>;
-      })}
+      {entries.map((entry) => <ActivityRow key={entry.key} entry={entry}
+        selected={store.activeWorkspaceId === entry.workspace.id && store.activeSessionIds[entry.workspace.id] === entry.terminal.id}
+        open={tooltipKey === entry.key} onOpen={() => setTooltipKey(entry.key)} onClose={() => setTooltipKey((key) => key === entry.key ? null : key)}
+        onSelect={() => { store.openWorkspace(entry.workspace); store.setActiveSession(entry.workspace.id, entry.terminal.id); }} />)}
     </ul>
     {unchecked.length > 0 && <details className="activity-unchecked">
       <summary>Could not check terminals ({unchecked.length})</summary>
