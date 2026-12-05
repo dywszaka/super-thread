@@ -1170,7 +1170,6 @@ export class WorkspaceService extends EventEmitter {
     if (workspace.workThreadId) this.assertThreadNotFinishing(workspace.workThreadId);
     const device = this.device(snapshot, workspace.deviceId);
     const connection = this.connection(snapshot, device.id);
-    const count = snapshot.sessions.filter((item) => item.workspaceId === workspace.id).length;
     const preset = input.terminalPresetId ? device.terminalPresets?.find((item) => item.id === input.terminalPresetId) : undefined;
     if (input.terminalPresetId && !preset) throw new Error("Custom terminal entry does not exist on this workspace’s device");
     if (preset && input.kind && input.kind !== "shell") throw new Error("Custom terminals must use a shell");
@@ -1181,7 +1180,7 @@ export class WorkspaceService extends EventEmitter {
     const session: Session = {
       id: sessionId,
       workspaceId: workspace.id,
-      name: preset?.name || input.name || `Terminal ${count + 1}`,
+      name: preset?.name || input.name || this.nextSessionName(snapshot, workspace.id),
       status: "running",
       kind,
       order: this.nextSessionOrder(snapshot, workspace.id),
@@ -1210,6 +1209,7 @@ export class WorkspaceService extends EventEmitter {
           if (this.deletingWorkspaceIds.has(workspace.id)) throw new Error("Workspace deletion is already in progress.");
         }
         created = { ...session, pid };
+        if (!preset?.name && !input.name) created.name = this.nextSessionName(draft, workspace.id);
         created.order = this.nextSessionOrder(draft, workspace.id);
         draft.sessions.push(created);
       });
@@ -1680,6 +1680,14 @@ export class WorkspaceService extends EventEmitter {
       // persisted workspace reservations still prevent app-owned collisions.
     }
     return nextTmuxSessionName(tmuxSessionBaseName(workspace.name), reserved);
+  }
+
+  private nextSessionName(snapshot: AppSnapshot, workspaceId: string): string {
+    const sessions = snapshot.sessions.filter((item) => item.workspaceId === workspaceId);
+    const names = new Set(sessions.map((item) => item.name));
+    let number = sessions.length + 1;
+    while (names.has(`Terminal ${number}`)) number += 1;
+    return `Terminal ${number}`;
   }
 
   private nextSessionOrder(snapshot: AppSnapshot, workspaceId: string): number {

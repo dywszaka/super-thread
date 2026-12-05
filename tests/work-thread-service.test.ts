@@ -204,6 +204,52 @@ function addReadyWorkspace(snapshot: ReturnType<typeof emptySnapshot>, ids = wor
   });
 }
 
+test("default terminal names skip occupied names after closing an earlier terminal", async () => {
+  const { service, store } = await setup(undefined, fakeTerminals());
+  const workspaceId = workspaceFixture().workspaceId;
+  await store.update((draft) => addReadyWorkspace(draft));
+  const first = await service.createSession({ workspaceId });
+  await service.createSession({ workspaceId });
+  await service.createSession({ workspaceId });
+  await service.killSession(first.session.id);
+
+  const next = await service.createSession({ workspaceId });
+
+  assert.equal(next.session.name, "Terminal 4");
+  assert.deepEqual(service.snapshot().sessions.map((session) => session.name), ["Terminal 2", "Terminal 3", "Terminal 4"]);
+  assert.deepEqual((await store.load()).sessions.map((session) => session.name), ["Terminal 2", "Terminal 3", "Terminal 4"]);
+});
+
+test("default terminal names skip consecutive occupied names in every status within their workspace", async () => {
+  const { service, store } = await setup(undefined, fakeTerminals());
+  const workspaceId = workspaceFixture().workspaceId;
+  await store.update((draft) => {
+    addReadyWorkspace(draft);
+    draft.sessions.push(
+      { id: "exited", workspaceId, name: "Terminal 3", status: "exited", shell: "zsh", createdAt: "now" },
+      { id: "failed", workspaceId, name: "Terminal 4", status: "restore-failed", shell: "zsh", createdAt: "now" },
+      { id: "other", workspaceId: "other-workspace", name: "Terminal 5", status: "running", shell: "zsh", createdAt: "now" }
+    );
+  });
+
+  assert.equal((await service.createSession({ workspaceId })).session.name, "Terminal 5");
+  assert.equal((await service.createSession({ workspaceId, name: "Build" })).session.name, "Build");
+});
+
+test("default terminal naming uses the latest persisted names when a rename is queued", async () => {
+  const { service, store } = await setup(undefined, fakeTerminals());
+  const workspaceId = workspaceFixture().workspaceId;
+  await store.update((draft) => addReadyWorkspace(draft));
+  const first = await service.createSession({ workspaceId });
+
+  const rename = service.renameSession({ id: first.session.id, name: "Terminal 2" });
+  const creation = service.createSession({ workspaceId });
+  const [, result] = await Promise.all([rename, creation]);
+
+  assert.equal(result.session.name, "Terminal 3");
+  assert.deepEqual(service.snapshot().sessions.map((session) => session.name), ["Terminal 2", "Terminal 3"]);
+});
+
 test("WorkThread names are globally unique ignoring case and whitespace", async () => {
   const { service } = await setup();
   await service.createWorkThread({ name: "  Terminal polish  " });
