@@ -1073,6 +1073,12 @@ Session 进入 `exited` 或 `restore-failed` 状态后，Terminal 页面中央�
 
 Remote Session 的交互式 SSH 连接必须配置连接超时和 server keepalive。SSH 在 Session 创建、恢复或网络中断时退出，即使退出发生在持久化启动状态之前，也必须把原 Session 记录为 `exited` 并显示 Resume；不得遗留没有真实 PTY 的 `running` 状态。Resume 必须复用原 Session metadata。iTerm 中的远程 tmux 连接使用相同的连接超时与 server keepalive 参数。
 
+内嵌 Remote shell 采用「断连后清理，重连新建 shell」策略，不承诺跨休眠保留程序。远端必须有 Python 3；缺失时显示安装说明并退出，不降级为无法清理的普通 SSH shell。每个交互连接启动一个非持久监督进程，通过内部 PTY 启动原登录 shell（包括可选的 Codex 采集/一次性 Resume），并报告该 shell PID。主进程收到就绪帧后每 5 秒经同一连接发送心跳；输入采用独立编码帧，心跳/缩放/关闭帧由监督进程消费，不进入 shell。SSH 认证期间仍允许正常输入，不发送协议帧；不新增周期 SSH 连接、远端 daemon 或 PID 文件。
+
+远端连续 30 秒未收到心跳、收到关闭帧、连接 EOF/HUP 或 shell 自然退出时，监督进程清理自己创建的 OS session 内的 shell 和前台、后台、暂停作业；恢复暂停作业并发送 HUP/TERM，短暂宽限后发送 KILL。清理前核验当前 OS session 归属，不按用户名或缓存 PID 批量杀进程，不影响其他 Terminal 或共享 Codex daemon。通过 setsid 等方式主动脱离该 OS session 的独立服务不在范围内。进程不可中断的内核等待、系统权限限制等仍受操作系统约束。输出阻塞不能阻止心跳过期和清理；窗口关闭期间主进程继续发送心跳，停止整个 runtime 或电脑休眠才会失去租约。该机制仅覆盖升级后创建/恢复的内嵌 Remote shell，旧孤儿须先人工确认归属再清理。
+
+应用监督保证的是终端作业的生命周期；sshd 的底层失效连接回收仍需服务器管理员在实际生效的 OpenSSH `sshd_config` 中配置 `ClientAliveInterval 15`、`ClientAliveCountMax 3`（约 45 秒），先 `sshd -t` 验证再 reload 对应 SSH 服务，重新建立连接后生效。客户端 `ServerAlive*` 仅保证本机发现断连，不能替代服务端设置。应用不自动修改管理员配置或按进程名终止 sshd。
+
 退出整个应用时，如果存在本地忙碌 Session 或活动未知的远程连接，主进程必须展示确认提醒并列出这些 Session，避免关闭无法判断忙闲的远程工作。本地已知空闲 Session 不触发提醒。macOS 上只关闭窗口不触发该提醒，窗口关闭期间 PTY 和已经建立的 SSH 隧道继续存活并可重新附着，但不得不断创建新的 SSH。窗口关闭时取消待执行的隧道重试，禁止断线或系统唤醒触发后台重连；重新打开窗口后只恢复已断开的隧道，保留健康连接。原连接上的 keepalive 不创建新 SSH 进程或 shell。
 
 ---

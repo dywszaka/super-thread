@@ -5,6 +5,7 @@ import { foregroundProcessIsBusy, sshTerminalArgs, TerminalRuntime } from "../sr
 import type { Device, DeviceConnection, Session, Workspace } from "../src/shared/domain";
 import { CODEX_FRAME_PREFIX } from "../src/main/runtime/codex-recording";
 import { terminalProcessArgs, terminalPrograms, TerminalPidDecoder, terminalForegroundProcessArgs, terminalForegroundPrograms } from "../src/main/runtime/terminal-processes";
+import { REMOTE_HEARTBEAT_MS, remoteTerminalControl, remoteTerminalInput } from "../src/main/runtime/remote-terminal";
 
 const session: Session = { id: "terminal", workspaceId: "workspace", name: "Terminal", status: "running", kind: "shell", shell: "ssh", createdAt: "now" };
 const device: Device = { id: "remote", name: "Remote", type: "remote", status: "online", createdAt: "now" };
@@ -96,7 +97,7 @@ test("enabled SSH terminals capture only their own metadata on the existing PTY 
   const events: unknown[] = [];
   runtime.on("codex-recording", (event) => events.push(event));
   runtime.create(session, workspace, { ...device, codexRecordingEnabled: true }, connection);
-  const token = /bootstrap '([a-f0-9]{48})'/.exec(command)?.[1];
+  const token = /bootstrap .*?([a-f0-9]{48})/.exec(command)?.[1];
   assert.ok(token);
   assert.match(command, /^cd '\/tmp\/demo worktree' && /);
   assert.match(command, /then exec python3/);
@@ -109,6 +110,47 @@ test("enabled SSH terminals capture only their own metadata on the existing PTY 
   t.mock.timers.tick(60_000);
   assert.equal(probes, 0);
   runtime.kill(session.id);
+});
+
+test("remote heartbeat waits for readiness, frames input/resize, survives detach and stops on close", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const terminal = fakePty();
+  let command = "";
+  let spawns = 0;
+  const runtime = new TerminalRuntime(undefined, (_program, args) => {
+    spawns++;
+    command = (args as string[]).at(-1)!;
+    return terminal.instance;
+  });
+  runtime.create(session, workspace, device, connection);
+  t.mock.timers.tick(REMOTE_HEARTBEAT_MS * 2);
+  assert.deepEqual(terminal.input, [], "Never send control frames to SSH authentication prompts");
+  runtime.write(session.id, "password\r");
+  assert.deepEqual(terminal.input, ["password\r"]);
+  runtime.resize(session.id, 117, 43);
+  const token = /superthread-terminal;([a-f0-9]{48});/.exec(command)![1];
+  const frame = `\x1b]777;superthread-terminal;${token};456\x07`;
+  terminal.output(frame.slice(0, 20));
+  assert.equal(terminal.input.length, 1);
+  terminal.output(frame.slice(20));
+  assert.deepEqual(terminal.input.slice(1), [remoteTerminalControl("resize", 117, 43), remoteTerminalControl("ping")]);
+  assert.deepEqual(runtime.attach(session.id), { data: "", sequence: 0 });
+  runtime.write(session.id, "中文\r\x03");
+  assert.equal(terminal.input.at(-1), remoteTerminalInput("中文\r\x03"));
+  runtime.resize(session.id, 80, 24);
+  assert.equal(terminal.input.at(-1), remoteTerminalControl("resize", 80, 24));
+  terminal.output(frame); // Repeated announcements must not add timers.
+  const count = terminal.input.length;
+  runtime.attach(session.id);
+  t.mock.timers.tick(REMOTE_HEARTBEAT_MS * 3);
+  assert.equal(terminal.input.length, count + 3);
+  assert.equal(spawns, 1);
+  runtime.kill(session.id);
+  assert.equal(terminal.input.at(-1), remoteTerminalControl("close"));
+  const closedCount = terminal.input.length;
+  t.mock.timers.tick(REMOTE_HEARTBEAT_MS * 3);
+  runtime.write(session.id, "late input");
+  assert.equal(terminal.input.length, closedCount);
 });
 
 test("local activity sampling emits command completion and ignores a late result after exit", async (t) => {

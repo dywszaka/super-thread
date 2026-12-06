@@ -8,6 +8,7 @@ import { loginShellArgs, quoteShellArgument } from "./login-shell";
 import { randomBytes } from "node:crypto";
 import { CodexRecordingDecoder, codexRecordingCommand } from "./codex-recording";
 import { TerminalPidDecoder, terminalProcessArgs, terminalPrograms, terminalForegroundProcessArgs, terminalForegroundPrograms } from "./terminal-processes";
+import { REMOTE_HEARTBEAT_MS, remoteTerminalCommand, remoteTerminalControl, remoteTerminalInput } from "./remote-terminal";
 
 interface LiveSession {
   pty: IPty;
@@ -20,6 +21,10 @@ interface LiveSession {
   connection: DeviceConnection;
   remote: boolean;
   shellPid?: number;
+  heartbeatTimer?: NodeJS.Timeout;
+  closing?: boolean;
+  cols: number;
+  rows: number;
 }
 export interface TerminalExitEvent { sessionId: string; exitCode?: number; }
 export interface TerminalActivityEvent { sessionId: string; activityStatus: SessionActivityStatus; resultReady: boolean; }
@@ -69,10 +74,9 @@ export class TerminalRuntime extends EventEmitter {
     const bootstrap = token ? codexRecordingCommand("bootstrap", token, startupCommand) : undefined;
     const shellArgs = loginShellArgs(startupCommand);
     const pidToken = remote ? randomBytes(24).toString("hex") : undefined;
-    const announcePid = `printf '\\033]777;superthread-terminal;${pidToken};%s\\007' "$$"; `;
     const program = remote ? "ssh" : bootstrap ? "/bin/sh" : process.env.SHELL || "/bin/zsh";
     const args = remote
-      ? sshTerminalArgs(connection, `cd ${quoteShellArgument(cwd)} && { ${announcePid}${bootstrap || `exec "\${SHELL:-/bin/sh}" ${shellArgs.map(quoteShellArgument).join(" ")}`}; }`)
+      ? sshTerminalArgs(connection, `cd ${quoteShellArgument(cwd)} && ${remoteTerminalCommand(bootstrap || `exec "\${SHELL:-/bin/sh}" ${shellArgs.map(quoteShellArgument).join(" ")}`, pidToken!)}`)
       : bootstrap ? ["-c", bootstrap] : shellArgs;
     const instance = this.spawnPty(program, args, {
       name: "xterm-256color", cols: 100, rows: 30,
@@ -82,11 +86,20 @@ export class TerminalRuntime extends EventEmitter {
     const live: LiveSession = {
       pty: instance, buffer: "", sequence: 0,
       activityStatus: remote ? "unknown" : "idle", probing: false,
-      deviceId: device.id, connection, remote, shellPid: remote ? undefined : instance.pid
+      deviceId: device.id, connection, remote, shellPid: remote ? undefined : instance.pid, cols: 100, rows: 30
     };
     this.sessions.set(session.id, live);
     const decoder = token ? new CodexRecordingDecoder(token, (event) => this.emit("codex-recording", { ...event, terminalId: session.id })) : undefined;
-    const pidDecoder = pidToken ? new TerminalPidDecoder(pidToken, (pid) => { live.shellPid ??= pid; }) : undefined;
+    const pidDecoder = pidToken ? new TerminalPidDecoder(pidToken, (pid) => {
+      if (live.shellPid || live.closing || this.sessions.get(session.id) !== live) return;
+      live.shellPid = pid;
+      instance.write(remoteTerminalControl("resize", live.cols, live.rows));
+      instance.write(remoteTerminalControl("ping"));
+      live.heartbeatTimer = setInterval(() => {
+        if (this.sessions.get(session.id) === live && !live.closing) instance.write(remoteTerminalControl("ping"));
+      }, REMOTE_HEARTBEAT_MS);
+      live.heartbeatTimer.unref();
+    }) : undefined;
     instance.onData((data) => {
       data = pidDecoder ? pidDecoder.feed(data) : data;
       data = decoder ? decoder.feed(data) : data;
@@ -97,6 +110,7 @@ export class TerminalRuntime extends EventEmitter {
     });
     instance.onExit(({ exitCode }) => {
       if (live.activityTimer) clearInterval(live.activityTimer);
+      if (live.heartbeatTimer) clearInterval(live.heartbeatTimer);
       if (this.sessions.get(session.id) !== live) return;
       this.sessions.delete(session.id);
       this.emit("exit", { sessionId: session.id, exitCode } satisfies TerminalExitEvent);
@@ -166,7 +180,24 @@ export class TerminalRuntime extends EventEmitter {
   }
 
   has(id: string): boolean { return this.sessions.has(id); }
-  write(id: string, data: string): void { this.sessions.get(id)?.pty.write(data); }
-  resize(id: string, cols: number, rows: number): void { this.sessions.get(id)?.pty.resize(cols, rows); }
-  kill(id: string): void { this.sessions.get(id)?.pty.kill(); }
+  write(id: string, data: string): void {
+    const live = this.sessions.get(id);
+    if (!live || live.closing) return;
+    live.pty.write(live.remote && live.shellPid ? remoteTerminalInput(data) : data);
+  }
+  resize(id: string, cols: number, rows: number): void {
+    const live = this.sessions.get(id);
+    if (!live || live.closing) return;
+    live.cols = cols; live.rows = rows;
+    live.pty.resize(cols, rows);
+    if (live.remote && live.shellPid) live.pty.write(remoteTerminalControl("resize", cols, rows));
+  }
+  kill(id: string): void {
+    const live = this.sessions.get(id);
+    if (!live || live.closing) return;
+    live.closing = true;
+    if (live.heartbeatTimer) clearInterval(live.heartbeatTimer);
+    if (live.remote && live.shellPid) live.pty.write(remoteTerminalControl("close"));
+    live.pty.kill();
+  }
 }
