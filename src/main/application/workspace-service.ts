@@ -576,10 +576,14 @@ export class WorkspaceService extends EventEmitter {
   async createTodo(input: CreateTodoInput): Promise<void> {
     const parsed = createTodoSchema.parse(input);
     await this.store.update((draft) => {
-      const thread = this.workThread(draft, parsed.workThreadId);
+      const thread = parsed.workThreadId === undefined ? undefined : this.workThread(draft, parsed.workThreadId);
       const timestamp = now();
-      (thread.todos ??= []).push({ id: id("todo"), title: parsed.title, date: parsed.date, createdAt: timestamp, updatedAt: timestamp });
-      thread.updatedAt = timestamp;
+      const todo = { id: id("todo"), title: parsed.title, date: parsed.date, createdAt: timestamp, updatedAt: timestamp };
+      if (thread) {
+        if (thread.status !== "active") throw new Error("Work thread is archived. Restore it before adding a TODO.");
+        (thread.todos ??= []).push(todo);
+        thread.updatedAt = timestamp;
+      } else draft.standaloneTodos.push({ ...todo, type: parsed.type ?? "work" });
     });
     this.changed();
   }
@@ -587,8 +591,8 @@ export class WorkspaceService extends EventEmitter {
   async updateTodo(input: UpdateTodoInput): Promise<void> {
     const parsed = updateTodoSchema.parse(input);
     await this.store.update((draft) => {
-      const thread = this.workThread(draft, parsed.workThreadId);
-      const todo = thread.todos?.find((item) => item.id === parsed.id);
+      const thread = parsed.workThreadId === undefined ? undefined : this.workThread(draft, parsed.workThreadId);
+      const todo = (thread ? thread.todos : draft.standaloneTodos)?.find((item) => item.id === parsed.id);
       if (!todo) throw new Error("TODO not found");
       if (parsed.title !== undefined) todo.title = parsed.title;
       if (parsed.date !== undefined) todo.date = parsed.date;
@@ -596,7 +600,7 @@ export class WorkspaceService extends EventEmitter {
       if (parsed.completed === true) todo.completedAt ??= timestamp;
       if (parsed.completed === false) delete todo.completedAt;
       todo.updatedAt = timestamp;
-      thread.updatedAt = timestamp;
+      if (thread) thread.updatedAt = timestamp;
     });
     this.changed();
   }
@@ -604,10 +608,13 @@ export class WorkspaceService extends EventEmitter {
   async deleteTodo(input: TodoTarget): Promise<void> {
     const parsed = todoTargetSchema.parse(input);
     await this.store.update((draft) => {
-      const thread = this.workThread(draft, parsed.workThreadId);
-      if (!thread.todos?.some((item) => item.id === parsed.id)) throw new Error("TODO not found");
-      thread.todos = thread.todos.filter((item) => item.id !== parsed.id);
-      thread.updatedAt = now();
+      const thread = parsed.workThreadId === undefined ? undefined : this.workThread(draft, parsed.workThreadId);
+      const todos = thread ? thread.todos : draft.standaloneTodos;
+      if (!todos?.some((item) => item.id === parsed.id)) throw new Error("TODO not found");
+      if (thread) {
+        thread.todos = todos.filter((item) => item.id !== parsed.id);
+        thread.updatedAt = now();
+      } else draft.standaloneTodos = draft.standaloneTodos.filter((item) => item.id !== parsed.id);
     });
     this.changed();
   }

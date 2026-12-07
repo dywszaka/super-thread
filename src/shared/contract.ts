@@ -260,8 +260,9 @@ export const todoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((va
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }, "Use a valid calendar date");
 const todoTitleSchema = z.string().trim().min(1).max(500);
-export const todoTargetSchema = z.object({ workThreadId: z.string().min(1), id: z.string().min(1) }).strict();
-export const createTodoSchema = z.object({ workThreadId: z.string().min(1), title: todoTitleSchema, date: todoDateSchema }).strict();
+export const todoTargetSchema = z.object({ workThreadId: z.string().min(1).optional(), id: z.string().min(1) }).strict();
+export const createTodoSchema = z.object({ workThreadId: z.string().min(1).optional(), type: z.enum(["work", "life"]).optional(), title: todoTitleSchema, date: todoDateSchema }).strict()
+  .refine((input) => input.workThreadId === undefined || input.type === undefined, "Type is only used for standalone TODOs");
 export const updateTodoSchema = todoTargetSchema.extend({ title: todoTitleSchema.optional(), date: todoDateSchema.optional(), completed: z.boolean().optional() })
   .refine((input) => input.title !== undefined || input.date !== undefined || input.completed !== undefined, "Provide a TODO change");
 

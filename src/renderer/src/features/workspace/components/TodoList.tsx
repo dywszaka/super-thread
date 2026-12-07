@@ -2,8 +2,9 @@ import { ListTodo, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import type { AppSnapshot, Todo, WorkThread } from "@/shared/domain";
-import { localTodoDate, todoEntries } from "@/shared/todos";
+import type { AppSnapshot, StandaloneTodo, Todo, WorkThread, WorkThreadType } from "@/shared/domain";
+import { localTodoDate, standaloneTodosOfType, todoEntries, todoThreadOptions } from "@/shared/todos";
+import { TodoThreadSelect } from "./TodoThreadSelect";
 import { SidebarReopenButton } from "./Sidebar";
 import { threadsOfType } from "@/shared/work-thread-type";
 import { useWorkbenchStore } from "../../../state/workbench-store";
@@ -12,16 +13,16 @@ export function AllTodos({ snapshot }: { snapshot: AppSnapshot }): React.ReactNo
   const selectedType = useWorkbenchStore((state) => state.workThreadType);
   return <main className="work-thread-page">
     <header className="work-thread-page-header drag"><SidebarReopenButton /><div><h1>All todos · {selectedType === "work" ? "Work" : "Life"}</h1><p>Every TODO, including archived work threads and completed history.</p></div></header>
-    <TodoList key={selectedType} threads={threadsOfType(snapshot.workThreads, selectedType)} />
+    <TodoList key={selectedType} threads={threadsOfType(snapshot.workThreads, selectedType)} standaloneTodos={standaloneTodosOfType(snapshot.standaloneTodos, selectedType)} type={selectedType} />
   </main>;
 }
 
-export function TodoList({ threads, recentOnly = false }: { threads: WorkThread[]; recentOnly?: boolean }): React.ReactNode {
+export function TodoList({ threads, recentOnly = false, standaloneTodos = [], type = "work" }: { threads: WorkThread[]; recentOnly?: boolean; standaloneTodos?: StandaloneTodo[]; type?: WorkThreadType }): React.ReactNode {
   const client = useQueryClient();
   const [clock, setClock] = useState(Date.now());
   const [title, setTitle] = useState("");
   const [date, setDate] = useState(localTodoDate());
-  const [threadId, setThreadId] = useState(threads[0]?.id ?? "");
+  const [threadId, setThreadId] = useState("");
   const [busy, setBusy] = useState(false);
   const mutationBusy = useRef(false);
   const input = useRef<HTMLInputElement>(null);
@@ -31,8 +32,10 @@ export function TodoList({ threads, recentOnly = false }: { threads: WorkThread[
     window.addEventListener("focus", refresh);
     return () => { window.clearInterval(timer); window.removeEventListener("focus", refresh); };
   }, []);
-  const selectedThread = threads.some((thread) => thread.id === threadId) ? threadId : threads[0]?.id ?? "";
-  const entries = todoEntries(threads, recentOnly, clock);
+  const activeThreads = todoThreadOptions(threads);
+  const selectedThread = recentOnly ? threads[0]?.id : threadId || undefined;
+  const canCreate = recentOnly ? threads[0]?.status === "active" : !selectedThread || activeThreads.some((thread) => thread.id === selectedThread);
+  const entries = todoEntries(threads, recentOnly, clock, standaloneTodos);
   const run = async (action: () => Promise<void>): Promise<boolean> => {
     if (mutationBusy.current) return false;
     mutationBusy.current = true;
@@ -50,20 +53,18 @@ export function TodoList({ threads, recentOnly = false }: { threads: WorkThread[
   return <section className="todo-pane no-drag" aria-label="Todos">
     <form className="todo-create" onSubmit={(event) => {
       event.preventDefault();
-      void run(() => window.desktop.createTodo({ workThreadId: selectedThread, title, date })).then((saved) => {
+      if (!canCreate) return;
+      void run(() => window.desktop.createTodo({ ...(selectedThread ? { workThreadId: selectedThread } : { type }), title, date })).then((saved) => {
         if (saved) { setTitle(""); input.current?.focus(); }
       });
     }}>
-      {threads.length !== 1 && <select aria-label="TODO work thread" value={selectedThread} disabled={busy || !threads.length} onChange={(event) => setThreadId(event.target.value)}>
-        {!threads.length && <option value="">No work threads</option>}
-        {threads.map((thread) => <option key={thread.id} value={thread.id}>{thread.name}{thread.status === "archived" ? " (Archived)" : ""}</option>)}
-      </select>}
+      {!recentOnly && <TodoThreadSelect threads={activeThreads} value={threadId} disabled={busy} onChange={setThreadId} />}
       <input ref={input} aria-label="New TODO" placeholder="Add a TODO…" maxLength={500} required value={title} disabled={busy} onChange={(event) => setTitle(event.target.value)} />
       <input aria-label="TODO date" type="date" required value={date} disabled={busy} onChange={(event) => setDate(event.target.value)} />
-      <button className="button primary" disabled={busy || !selectedThread || !title.trim()}><Plus size={14} /> Add</button>
+      <button className="button primary" disabled={busy || !canCreate || !title.trim()}><Plus size={14} /> Add</button>
     </form>
     {recentOnly && <p className="todo-hint">All incomplete TODOs · Completed in the last 7 days</p>}
-    {!threads.length && <p className="todo-hint">Create a work thread to add your first TODO.</p>}
+    {!canCreate && <p className="todo-hint">{recentOnly ? "Restore this work thread to add a TODO." : "This work thread is no longer active. Choose another thread or No work thread."}</p>}
     {[false, true].map((completed) => {
       const group = entries.filter(({ todo }) => Boolean(todo.completedAt) === completed);
       const dates = [...new Set(group.map(({ todo }) => todo.date))];
@@ -78,11 +79,11 @@ export function TodoList({ threads, recentOnly = false }: { threads: WorkThread[
   </section>;
 }
 
-function TodoRow({ todo, thread, showThread, busy, run }: { todo: Todo; thread: WorkThread; showThread: boolean; busy: boolean; run(action: () => Promise<void>): Promise<boolean> }): React.ReactNode {
+function TodoRow({ todo, thread, showThread, busy, run }: { todo: Todo; thread?: WorkThread; showThread: boolean; busy: boolean; run(action: () => Promise<void>): Promise<boolean> }): React.ReactNode {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(todo.title);
   const [date, setDate] = useState(todo.date);
-  const target = { workThreadId: thread.id, id: todo.id };
+  const target = { workThreadId: thread?.id, id: todo.id };
   if (editing) return <form className="todo-row todo-edit" onSubmit={(event) => {
     event.preventDefault();
     void run(() => window.desktop.updateTodo({ ...target, title, date })).then((saved) => { if (saved) setEditing(false); });
@@ -93,7 +94,7 @@ function TodoRow({ todo, thread, showThread, busy, run }: { todo: Todo; thread: 
   </form>;
   return <div className={`todo-row ${todo.completedAt ? "completed" : ""}`}>
     <input type="checkbox" aria-label={`${todo.completedAt ? "Reopen" : "Complete"} ${todo.title}`} checked={Boolean(todo.completedAt)} disabled={busy} onChange={(event) => void run(() => window.desktop.updateTodo({ ...target, completed: event.target.checked }))} />
-    <div className="todo-copy"><span className="todo-title selectable">{todo.title}</span><small>{showThread && <span>{thread.name}{thread.status === "archived" ? " · Archived" : ""}</span>}{todo.completedAt && <span>Completed <time dateTime={todo.completedAt}>{new Date(todo.completedAt).toLocaleString()}</time></span>}</small></div>
+    <div className="todo-copy"><span className="todo-title selectable">{todo.title}</span><small>{showThread && <span>{thread?.name ?? "No work thread"}{thread?.status === "archived" ? " · Archived" : ""}</span>}{todo.completedAt && <span>Completed <time dateTime={todo.completedAt}>{new Date(todo.completedAt).toLocaleString()}</time></span>}</small></div>
     <button className="icon-button" disabled={busy} aria-label={`Edit ${todo.title}`} onClick={() => { setTitle(todo.title); setDate(todo.date); setEditing(true); }}><Pencil size={14} /></button>
     <button className="icon-button danger-button" disabled={busy} aria-label={`Delete ${todo.title}`} onClick={() => {
       if (confirm(`Delete TODO “${todo.title}”?`)) void run(() => window.desktop.deleteTodo(target));

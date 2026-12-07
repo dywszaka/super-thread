@@ -68,6 +68,7 @@ function migrateSnapshot(stored: StoredSnapshot): AppSnapshot {
     schemaVersion: CURRENT_SCHEMA_VERSION,
     settings: appSettingsSchema.parse({ ...base.settings, ...stored.settings }),
     workThreads: (stored.workThreads ?? base.workThreads).map(normalizeWorkThread),
+    standaloneTodos: stored.standaloneTodos ?? [],
     projects: migrateProjects(stored.projects ?? []),
     devices: stored.devices ?? base.devices,
     connections: stored.connections ?? base.connections,

@@ -13,7 +13,7 @@ export type SessionKind = ManagedSessionKind;
 export type SessionActivityStatus = "idle" | "busy" | "waiting-input" | "unknown";
 export type SessionExitReason = "process-exit" | "user-closed" | "runtime-stopped" | "restore-failed";
 
-export const CURRENT_SCHEMA_VERSION = 18;
+export const CURRENT_SCHEMA_VERSION = 19;
 
 export interface AppSettings {
   workThreadTemplate: string;
@@ -30,8 +30,9 @@ export interface Todo {
   completedAt?: string;
 }
 
-export interface CreateTodoInput { workThreadId: string; title: string; date: string; }
-export interface TodoTarget { workThreadId: string; id: string; }
+export interface StandaloneTodo extends Todo { type: WorkThreadType; }
+export interface CreateTodoInput { workThreadId?: string; type?: WorkThreadType; title: string; date: string; }
+export interface TodoTarget { workThreadId?: string; id: string; }
 export interface UpdateTodoInput extends TodoTarget { title?: string; date?: string; completed?: boolean; }
 
 export interface WorkThread {
@@ -289,6 +290,7 @@ export interface AppSnapshot {
   schemaVersion: number;
   settings: AppSettings;
   workThreads: WorkThread[];
+  standaloneTodos: StandaloneTodo[];
   projects: Project[];
   devices: Device[];
   connections: DeviceConnection[];
@@ -303,6 +305,7 @@ export const emptySnapshot = (): AppSnapshot => ({
   schemaVersion: CURRENT_SCHEMA_VERSION,
   settings: defaultAppSettings(),
   workThreads: [],
+  standaloneTodos: [],
   projects: [],
   devices: [],
   connections: [],

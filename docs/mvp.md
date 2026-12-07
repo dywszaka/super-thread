@@ -538,6 +538,8 @@ interface WorkThread {
 - TODO 保存 id、1–500 字符标题、`YYYY-MM-DD` 日期、创建/更新时间以及可选完成时间；新建日期默认为用户本地的今天，支持编辑标题/日期、完成、重新打开和删除。所有修改经校验 IPC 在主进程串行持久化，与 Markdown 保存互不覆盖，TODO 修改不改变文档更新时间。
 - WorkThread 的 Todos 显示全部未完成项及完成时间距当前不超过 7 × 24 小时的已完成项，按日期分组并区分 Incomplete / Completed；到期记录只从此视图隐藏，不删除。页面定时以及窗口重新聚焦时刷新时间筛选。
 - 左侧 All todos 汇总所有 active 和 archived WorkThread 的全部 TODO，区分未完成与已完成、按日期分组并显示所属 WorkThread，可新增、编辑、完成、重新打开和删除；侧栏数字表示未完成总数。历史完成记录无时间限制。
+- All todos 新建表单的 Work thread 选择器支持输入名称检索，不区分大小写、标点按字面匹配，仅提供当前 Work / Life 类型的 active 线程；即使只有一个活跃线程也保留选择器。默认选择 No work thread，可不关联线程直接创建 TODO，没有线程时同样可新增。支持鼠标、方向键、Enter 选择、Escape 取消搜索及 Tab 离开，中文组合输入不会误选择或提交。选中线程归档或删除后必须重新选择，不自动改存其他位置；主进程也拒绝向 archived 线程新增 TODO，但其历史 TODO 仍可编辑、完成、重开和删除。
+- 独立 TODO 作为 `AppSnapshot.standaloneTodos` 清单数据保存，每项沿用 Todo 字段并保存必填 `type: work | life`，不创建隐藏 WorkThread 或执行任务。创建时跟随当前 Work / Life，All todos 与侧栏未完成计数同步按类型包含独立项，所属位置显示 No work thread；线程内 Todos 不包含独立项。独立项支持相同的编辑、完成、重开、删除及重启保留行为，不受线程归档、移动或删除影响。schema 19 为旧快照补充空清单，保留原线程 TODO。既有 TODO IPC 的 `workThreadId` 改为可选，省略表示独立项；创建独立项可传 type（兼容旧调用默认 Work），空/无效关联 ID 被拒绝，提供了关联 ID 时不能回退修改独立项。
 - TODO 随 WorkThread 归档、恢复及应用重启保留；永久删除 WorkThread 同时删除全部 TODO，确认文案须说明文档和 TODO 都将删除。旧快照升级至 schema 12 时为 WorkThread 补充空 TODO 列表，不改变既有文档与运行数据。
 - 关闭窗口前等待未完成的文档保存；保存失败时保留窗口和草稿。
 - WorkThread 置顶由用户手动设置，默认为非置顶；置顶条目移入侧栏独立 Pinned 区域，原 Work Threads 区域仅显示未置顶条目；置顶与非置顶条目分别支持拖动调整组内顺序，拖动时显示插入位置，顺序本地持久化并在应用重启后恢复。尚未手动排序时保持创建顺序，新建条目追加到非置顶组末尾。聚焦条目后也可用 Option+↑/↓ 调整组内顺序。排序不改变置顶状态、文档更新时间或 All work threads 页的排序。在侧栏右键 WorkThread 可选择置顶或取消置顶。
