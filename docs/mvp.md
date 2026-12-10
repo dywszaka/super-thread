@@ -1,6 +1,6 @@
 # Workspace Runtime MVP Spec
 
-界面外观跟随系统浅色/深色模式，参考 Codex 使用中性灰层次、柔和边界与圆角选中态。正文为 14px，侧栏导航为 13px，文档为 16px / 1.75 行高，阅读区域最大宽度 840px；工作区工具栏保持紧凑尺寸。侧栏上方 All xxx 导航固定，下方 Pinned、Work Threads 与 Workspaces 共用独立滚动区域，Settings 固定在底部。完整颜色与尺寸规范见 `docs/mac-native-ui-framework.md` 第 15 节。
+应用固定使用深色主题，不提供浅色主题或跟随系统的选项；原生窗口与对话框、界面控件、提示消息和应用生成的 Markdown 预览均保持深色。参考 Codex 使用中性灰层次、柔和边界与圆角选中态。正文为 14px，侧栏导航为 13px，文档为 16px / 1.75 行高，阅读区域最大宽度 840px；工作区工具栏保持紧凑尺寸。侧栏上方 All xxx 导航固定，下方 Pinned、Work Threads 与 Workspaces 共用独立滚动区域，Settings 固定在底部。完整颜色与尺寸规范见 `docs/mac-native-ui-framework.md` 第 15 节。
 
 侧栏选中态只高亮当前打开的条目：打开 Workspace 时，仅工作区行使用圆角选中背景，父级 WorkThread 保持透明底色并加强名称与图标；打开线程文档时，才高亮线程行。当前条目提供 `aria-current="page"`，保留常规字重、键盘焦点环及独立的悬停反馈。
 
