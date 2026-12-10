@@ -1,21 +1,23 @@
 # SuperThread app icon
 
-The app icon retains the interwoven S / continuous-thread silhouette, with a blue–violet gradient, lavender highlights, soft sculptural depth, and a white rounded-square tile inspired by the supplied Codex reference.
+The approved 02B **Mist Blue** icon shows three parallel work lanes and a continuous arrow switching from the top lane to the middle lane. The lanes represent preserved work contexts; the arrow represents quickly changing focus and continuing work. The palette combines an ice-blue tile, muted periwinkle lanes, and a cornflower-to-azure active path.
 
-Assets:
-- `build/icon-app.png`: 1024 × 1024 RGBA PNG, used by the Dock.
-- `build/icon.icns`: macOS icon family, 16–1024 px.
-- `src/renderer/src/assets/icon.png`: matching renderer favicon.
+## Assets and integration
 
-Generated using the built-in imagegen tool. The selected image was resized with macOS `sips`; the icon family contains PNG representations at standard and Retina sizes.
+- `build/icon-app.png`: 1024 × 1024 sRGB RGBA master, used by the runtime Dock icon and copied into development and packaged apps.
+- `build/icon.icns`: macOS icon family with 11 standard/Retina PNG representations from 16 to 1024 px.
+- `src/renderer/src/assets/icon.png`: identical master used by the renderer favicon.
 
-Validation: inspected the 128 px preview and decoded ICNS; `npm run build` passed through the pack workflow. `CSC_IDENTITY_AUTO_DISCOVERY=false npm run pack` passed, and both packaged icon resources match the source assets byte for byte. The normal signed pack attempt failed with the local keychain signing error `errSecInternalComponent`. No application interaction or system appearance checks were performed for this asset-only change.
+The selected concept was generated with the built-in imagegen tool. Production export preserves the selected image's colors and geometry, clips the exterior studio backdrop to a clean rounded-square alpha boundary, and resamples the master into macOS icon sizes using Core Graphics. The 1024 px export uses an 882 px tile inset by 71 px, with 225 px corner radii. No generated-image path is required at runtime.
 
-## Generation prompt
+## Validation
 
-Use case: style-transfer. Asset type: production macOS application icon for SuperThread. Image 1 is the existing SuperThread icon to redesign; image 2 is a style reference only. Redesign image 1 into a beautifully polished, clean macOS app icon using the soft luminous periwinkle / electric blue / subtle lavender-pink gradient and softly inflated sculptural material of image 2. Retain SuperThread's distinctive interwoven continuous S-shaped thread/ribbon silhouette, simplify it to a bold legible mark with generous openings, smooth rounded bends, subtle overlapping depth. The mark is blue-violet, with lavender highlights at upper left and rich cobalt below; no gold. Center the mark on a warm white porcelain rounded-square macOS icon tile, orthographic straight-on view, very subtle bevel and soft contact shadow. Tile occupies about 82% of the square canvas, even transparent margins around it, mark occupies around 65% of tile width and 72% of tile height. Restrained tactile 3D finish like the reference, clean smooth surfaces, no grain, crisp professionally antialiased edges. Keep clear silhouette at 32px. Do not reproduce the flower/cloud silhouette or terminal glyph from the Codex reference; the interwoven S itself is the identity. Exactly one icon, no text, no letters beyond the abstract S silhouette, no captions, no watermark, no mockup or environment. Transparent background outside the white tile, actual alpha transparency. Square 1024x1024 output.
+- Inspected the transparent 1024 px master and 64 px preview; the switching path and three lanes remain distinct.
+- Confirmed PNG dimensions and alpha, identical master/favicon bytes, and successful native ICNS decoding.
+- `CSC_IDENTITY_AUTO_DISCOVERY=false npm run pack` passed, including TypeScript checking and all Electron bundles.
+- Packaged `icon.png` and `icon.icns` match the source assets byte for byte; `CFBundleIconFile` points to `icon.icns`.
+- Packaging was intentionally unsigned for local verification. No application interaction checks were performed for this asset-only change.
 
-## Selected refinement prompt
+## Selected imagegen prompt
 
-Use case: precise-object-edit. Production macOS icon finishing. Keep the attached icon's blue/lavender sculptural interwoven S mark and white rounded-square tile exactly as designed, same colors, same composition. Change ONLY the outer edge and transparent margin: remove every white fleck, halo fragment, dust, torn paper artifact and stray opaque pixel outside the rounded-square tile. Give the tile a mathematically smooth, pristine continuous rounded rectangle perimeter with clean antialiasing. Everything outside that smooth perimeter must be fully transparent with NO shadow outside the perimeter, NO glow, NO scattered edge artifacts. Keep a centered square tile with 10% transparent padding equally on all four sides. Do not redraw the interior S design. Single icon, no text, square output.
-
+Use case: precise-object-edit. Recolor the attached Super Thread 'switching lanes' macOS app icon into a LIGHT color scheme. Preserve EXACTLY the reference's emblem geometry, proportions, position, three horizontal rounded parallel lanes, the single continuous curved path switching from the upper lane into the middle lane, and its right-pointing arrowhead. Preserve same rounded-square app tile dimensions, straight-on framing, restrained satin material and soft depth. Change COLORS ONLY, not shape, scale, layout or number of elements. The background tile must now be light instead of dark. Maintain sufficient tonal separation: active curved arrow is clearly strongest; inactive lanes are quieter but remain legible against light tile. Avoid faded white-on-white, black or navy areas, harsh glow, busy patterns, letters or extra symbols. Single icon, square, neutral light gray outside tile, no text or watermark. Palette: pale ice-blue porcelain tile (#F0F5FC), inactive rails soft dusty periwinkle (#BBCBE4), active switching arrow clear cornflower-to-azure blue gradient (#85B8FF highlights to #477BDA shadows). Airy cool light blue impression, refined and calm. No purple, green or navy. Soft clean highlights and extremely subtle contact shadows. Strong light-background legibility.
