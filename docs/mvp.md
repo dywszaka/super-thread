@@ -10,7 +10,7 @@ All work threads 中点击整条记录打开文档，列表不显示 Terminal �
 
 All work threads 的 Last update 使用本机时区，按 `yyyy-MM-dd HH:mm` 显示文档更新时间（未编辑时使用创建时间）。归档记录额外显示 `Duration Nd`，从原始 `createdAt` 到当前 `archivedAt`，每 24 小时计一天并向下取整，不足一天显示 `<1d`；悬停可查看起止时间。缺失、无效或早于创建时间的归档时间不显示时长。恢复后继续使用现有 active 年龄提醒，再次归档以新的归档时间计算。
 
-Doc 使用40px单行标题栏与32px Document/Todos 切换栏，保存反馈与关闭/返回始终可见。普通年龄并入切换栏；提醒及强提醒仍在标题下显示完整文字和语义色。格式通过 Document 的提示说明，正文仍为16px且保持原自动保存与错误重试行为。
+Doc 使用40px单行标题栏与32px Document/Todos 切换栏，保存反馈与关闭/返回始终可见。WorkThread 名称区域可按住拖动整个窗口，独立文档页与文档抽屉保持一致；按钮与正文编辑区保持 no-drag。普通年龄并入切换栏；提醒及强提醒仍在标题下显示完整文字和语义色。格式通过 Document 的提示说明，正文仍为16px且保持原自动保存与错误重试行为。
 
 Workspace 概览以名称、项目/设备、线程/分支分层展示，长字段有完整提示。本地计数标为 local active（仅busy活动），远程计数标为 remote connected；不改既有监测与排序。两者均为零时显示 No terminal activity，不将空闲但仍存活的终端误称为不存在。
 
