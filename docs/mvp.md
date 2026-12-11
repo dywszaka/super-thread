@@ -968,7 +968,7 @@ All devices 中，每台设备以紧凑的一行展示记录开关、简短安�
 
 用户显式运行 `codex --no-daemon` 时保留 Hook 采集，需通过 `/hooks` 信任已安装的 Hook；该模式绕过共享服务，运行会话不能同时在本地 Codex 中共享。Hook 只使用本次明确隔离进程的标识，并拒绝旧版本残留的记录上下文。所有模式保留正常登录 shell 启动文件，不修改用户的 shell 配置，不绕过 Hook 信任或权限确认。
 
-Terminal 启动时生成只用于当前 PTY 的随机标识。转发层（或明确隔离进程的 Hook）将真实 Codex `session_id`、事件、cwd、原生标题或截断至 160 字符的提问摘要，通过原 PTY/SSH 输出通道的私有 OSC 帧回传。主进程增量解析、校验标识/事件/大小，剥离帧后才发送到 renderer 和 replay；无新后台 SSH、HTTP 服务或周期查询。通过 Terminal → Workspace → WorkThread / Project / Device 关联，不能按 cwd 猜测归属。同目录多个 WorkThread 不混记；独立 Workspace 没有 WorkThread，因此不生成此类记录。
+Terminal 启动时生成只用于当前 PTY 的随机标识。转发层（或明确隔离进程的 Hook）将真实 Codex `session_id`、事件、cwd、原生标题或截断至 160 字符的提问摘要，通过原 PTY/SSH 输出通道的私有 OSC 帧回传。主进程增量解析、校验标识/事件/大小，剥离帧后才发送到 renderer 和 replay；无新后台 SSH、HTTP 服务或周期查询。由 Terminal 确定当前 Device 和 WorkThread。只在该设备、该线程下存在与回传 cwd 的规范化绝对路径完全相同的 Workspace 时写入记录，并使用匹配的 Workspace 和 Project；终端所在 Workspace 匹配时优先使用。子目录不算匹配，不跨线程或设备查找。独立 Workspace 不生成 WorkThread 记录。Activity 仍按实际运行的 Terminal 展示。
 
 记录是 WorkThread 的 `codexSessions` 值记录，不改变代表 shell PTY 的 `Session`，不引入 Agent / Task / Workflow。保存 Codex ID、项目 ID/名称/code、设备 ID/名称、Workspace ID/名称、首次 Terminal ID、cwd、可选原生会话标题 `sessionTitle`，以及首条观察到的提问摘要（独立保留为 `title` / `titleSource: prompt`，回退展示时明确标注「提问摘要」）、首次/最近观察时间。不保存完整提示词、会话正文或历史日志。按 `(workThreadId, projectId, deviceId, codexSessionId)` 去重；resume / compact 同一 ID 不增加数量；新建、clear 或 fork 产生新 ID 时新增。一个 ID 在不同 WorkThread 中被使用时，各线程记录自己观察到的关联。
 

@@ -16,7 +16,7 @@ import { quoteShellArgument } from "../src/main/runtime/login-shell";
 
 const exec = promisify(execFile);
 const token = "ab".repeat(24);
-const event = { id: "conversation-1", cwd: "/repo", event: "SessionStart" as const };
+const event = { id: "conversation-1", cwd: "/same/shared/path", event: "SessionStart" as const };
 const frame = (data: unknown): string => `${CODEX_FRAME_PREFIX}${Buffer.from(JSON.stringify(data)).toString("base64")}\x07`;
 
 test("OSC decoder survives every split boundary and preserves ordinary terminal controls", () => {
@@ -291,6 +291,48 @@ test("deduplication and first prompt labels use terminal membership rather than 
   const reloaded = await new JsonStore(path).load();
   assert.deepEqual(reloaded.workThreads[0]!.codexSessions, records);
   assert.equal(records[0]!.projectName, "Project");
+});
+
+test("work thread history requires an exact workspace path match on the terminal's device", async () => {
+  const { service, store, live } = await setup();
+  await service.setDeviceCodexRecording({ deviceId: "local", enabled: true });
+  await store.update((draft) => {
+    const workspace = draft.workspaces[0]!;
+    draft.projects.push({ ...draft.projects[0]!, id: "sibling-project", name: "Sibling", code: "sibling" });
+    draft.workspaces.push(
+      { ...workspace, id: "sibling", name: "Sibling", projectId: "sibling-project", path: "/sibling" },
+      { ...workspace, id: "foreign", workThreadId: "b", path: "/foreign" },
+      { ...workspace, id: "remote", deviceId: "remote", path: "/remote" }
+    );
+    draft.sessions[0]!.status = "running";
+  });
+  live.add("terminal-a");
+  const start: CodexRecordingEvent = { ...event, terminalId: "terminal-a", runId: "ab".repeat(16) };
+  await service.recordCodexSession(start);
+
+  for (const [index, cwd] of ["/foreign", "/remote", "/same/shared/path-other", "/same/shared/path/subdir", "", "same/shared/path"].entries()) {
+    const switched = { ...start, id: `unmatched-${index}`, cwd };
+    await service.recordCodexSession(switched);
+    await service.recordCodexSession({ ...switched, event: "UserPromptSubmit", title: "Unmatched prompt" });
+    await service.recordCodexSession({ ...switched, event: "SessionTitle", title: "Unmatched title" });
+  }
+  let [current, other] = store.snapshot().workThreads;
+  assert.deepEqual(current?.codexSessions?.map((record) => record.codexSessionId), [start.id]);
+  assert.equal(other?.codexSessions, undefined);
+  assert.equal(service.snapshot().runningCodexSessions?.[0]?.codexSessionId, "unmatched-5");
+
+  const sibling = { ...start, id: "sibling-session", cwd: "/sibling/./" };
+  await service.recordCodexSession(sibling);
+  await service.recordCodexSession({ ...sibling, event: "SessionTitle", title: "Sibling title" });
+  [current, other] = store.snapshot().workThreads;
+  const record = current?.codexSessions?.[1];
+  assert.equal(current?.codexSessions?.length, 2);
+  assert.equal(record?.codexSessionId, sibling.id);
+  assert.equal(record?.projectId, "sibling-project");
+  assert.equal(record?.workspaceId, "sibling");
+  assert.equal(record?.terminalId, "terminal-a");
+  assert.equal(record?.sessionTitle, "Sibling title");
+  assert.equal(other?.codexSessions, undefined);
 });
 
 test("live Codex attachments follow the current invocation and terminal, independently of history", async () => {

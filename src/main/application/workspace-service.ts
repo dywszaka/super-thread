@@ -330,6 +330,17 @@ export class WorkspaceService extends EventEmitter {
     this.changed();
   }
 
+  private matchCodexWorkspace(workspaces: Workspace[], terminalWorkspace: Workspace, cwd: string): Workspace | undefined {
+    if (!terminalWorkspace.workThreadId || !posix.isAbsolute(cwd)) return undefined;
+    const path = posix.resolve(cwd);
+    const matches = (workspace: Workspace) =>
+      workspace.workThreadId === terminalWorkspace.workThreadId &&
+      workspace.deviceId === terminalWorkspace.deviceId &&
+      posix.isAbsolute(workspace.path) &&
+      posix.resolve(workspace.path) === path;
+    return matches(terminalWorkspace) ? terminalWorkspace : workspaces.find(matches);
+  }
+
   async recordCodexSession(event: CodexRecordingEvent): Promise<void> {
     const observedTitle = event.title?.replace(/[\u0000-\u001f\u007f]/g, " ").trim();
     const isSessionTitle = event.event === "SessionTitle";
@@ -346,8 +357,9 @@ export class WorkspaceService extends EventEmitter {
         const previous = this.runningCodex.get(key);
         // A delayed prompt response from the old conversation cannot undo a fork/switch.
         if (event.event === "SessionStart" || !previous || previous.codexSessionId === event.id) {
-          const saved = snapshot.workThreads.find((item) => item.id === workspace.workThreadId)?.codexSessions?.find((item) =>
-            item.codexSessionId === event.id && item.deviceId === workspace.deviceId && item.projectId === workspace.projectId);
+          const matchedWorkspace = this.matchCodexWorkspace(snapshot.workspaces, workspace, event.cwd);
+          const saved = matchedWorkspace && snapshot.workThreads.find((item) => item.id === matchedWorkspace.workThreadId)?.codexSessions?.find((item) =>
+            item.codexSessionId === event.id && item.deviceId === matchedWorkspace.deviceId && item.projectId === matchedWorkspace.projectId);
           const current = previous?.codexSessionId === event.id ? previous : undefined;
           const title = current?.title || saved?.title || (isSessionTitle ? undefined : observedTitle);
           const sessionTitle = isSessionTitle ? observedTitle ?? "" : current?.sessionTitle ?? saved?.sessionTitle;
@@ -360,11 +372,14 @@ export class WorkspaceService extends EventEmitter {
     let recorded = false;
     await this.store.update((draft) => {
       const terminal = draft.sessions.find((item) => item.id === event.terminalId);
-      const workspace = draft.workspaces.find((item) => item.id === terminal?.workspaceId);
-      const thread = draft.workThreads.find((item) => item.id === workspace?.workThreadId);
-      const device = draft.devices.find((item) => item.id === workspace?.deviceId);
-      const project = draft.projects.find((item) => item.id === workspace?.projectId);
-      if (!terminal || !workspace || !thread || !project || !device?.codexRecordingEnabled) return;
+      const terminalWorkspace = draft.workspaces.find((item) => item.id === terminal?.workspaceId);
+      if (!terminal || !terminalWorkspace) return;
+      const workspace = this.matchCodexWorkspace(draft.workspaces, terminalWorkspace, event.cwd);
+      if (!workspace) return;
+      const thread = draft.workThreads.find((item) => item.id === workspace.workThreadId);
+      const device = draft.devices.find((item) => item.id === workspace.deviceId && item.codexRecordingEnabled);
+      const project = draft.projects.find((item) => item.id === workspace.projectId);
+      if (!thread || !project || !device) return;
       const records = thread.codexSessions ??= [];
       const existing = records.find((item) => item.deviceId === device.id && item.codexSessionId === event.id && item.projectId === project.id);
       const timestamp = now();
