@@ -4,7 +4,7 @@ export interface TodoEntry { thread?: WorkThread; todo: Todo; }
 
 export function todoThreadOptions(threads: readonly WorkThread[], query = ""): WorkThread[] {
   const search = query.trim().normalize("NFC").toLocaleLowerCase();
-  return threads.filter((thread) => thread.status === "active" && thread.name.normalize("NFC").toLocaleLowerCase().includes(search));
+  return threads.filter((thread) => thread.status !== "finished" && thread.name.normalize("NFC").toLocaleLowerCase().includes(search));
 }
 
 export function standaloneTodosOfType(todos: readonly StandaloneTodo[], type: WorkThreadType): StandaloneTodo[] {

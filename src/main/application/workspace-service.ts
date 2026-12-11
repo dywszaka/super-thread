@@ -32,6 +32,7 @@ import type {
   CreateSessionInput,
   ResumeCodexSessionInput,
   CreateWorkThreadInput,
+  PendingWorkThreadInput,
   CreateWorkspaceInput,
   WorkspaceLinkInput,
   WorkspaceLinkCandidate,
@@ -59,7 +60,8 @@ import type {
   WorkThread,
   Workspace
 } from "../../shared/domain";
-import { addProjectSchema, updateProjectSchema, appSettingsSchema, createWorkThreadSchema, createTodoSchema, updateTodoSchema, todoTargetSchema, setWorkThreadTypeSchema } from "../../shared/contract";
+import { addProjectSchema, updateProjectSchema, appSettingsSchema, createWorkThreadSchema, createTodoSchema, updateTodoSchema, todoTargetSchema, setWorkThreadTypeSchema, pendingWorkThreadSchema } from "../../shared/contract";
+import { settleWorkThreadTime } from "../../shared/work-thread-age";
 import { workThreadType } from "../../shared/work-thread-type";
 import { projectCodeError } from "../../shared/project-code";
 import { sortedWorkThreads } from "../../shared/work-thread-order";
@@ -137,6 +139,8 @@ export class WorkspaceService extends EventEmitter {
   readonly workThreadCreation = new WorkThreadCreationCoordinator(this, (state) => this.emit("work-thread-creation-changed", state));
   private readonly finishingThreadIds = new Set<string>();
   private readonly deletingWorkspaceIds = new Set<string>();
+  private readonly changingThreadIds = new Set<string>();
+  private readonly threadStarts = new Map<string, number>();
   private readonly pendingFileNavigations = new Map<string, symbol>();
   private readonly pendingSessionCreations = new Map<string, Promise<CreateSessionResult>>();
   private readonly pendingCodexResumes = new Map<string, Promise<CreateSessionResult>>();
@@ -543,6 +547,8 @@ export class WorkspaceService extends EventEmitter {
         id: threadId,
         name,
         status: "active",
+        elapsedMs: 0,
+        activeSince: timestamp,
         ...(input.type ? { type: input.type } : {}),
         pinned: false,
         sidebarOrder: draft.workThreads.some((thread) => thread.sidebarOrder !== undefined)
@@ -608,7 +614,7 @@ export class WorkspaceService extends EventEmitter {
       const timestamp = now();
       const todo = { id: id("todo"), title: parsed.title, date: parsed.date, createdAt: timestamp, updatedAt: timestamp };
       if (thread) {
-        if (thread.status !== "active") throw new Error("Work thread is archived. Restore it before adding a TODO.");
+        if (thread.status === "finished") throw new Error("Reopen this finished work thread before adding a TODO.");
         (thread.todos ??= []).push(todo);
         thread.updatedAt = timestamp;
       } else draft.standaloneTodos.push({ ...todo, type: parsed.type ?? "work" });
@@ -681,7 +687,7 @@ export class WorkspaceService extends EventEmitter {
     this.assertThreadNotFinishing(workThreadId);
     this.assertThreadNotCreating(workThreadId);
     const snapshot = this.snapshot();
-    if (this.workThread(snapshot, workThreadId).status !== "active") throw new Error("Restore the work thread before finishing it.");
+    if (this.workThread(snapshot, workThreadId).status === "finished") throw new Error("This work thread is already finished.");
     const workspaces: WorkspaceDeleteInspection[] = [];
     for (const workspace of snapshot.workspaces.filter((item) => item.workThreadId === workThreadId)) {
       workspaces.push(await this.inspectWorkspaceDelete(snapshot, workspace));
@@ -693,12 +699,14 @@ export class WorkspaceService extends EventEmitter {
     const input = finishWorkThreadSchema.parse(raw);
     this.assertThreadNotFinishing(input.id);
     this.assertThreadNotCreating(input.id);
+    this.assertThreadNotStarting(input.id);
+    if (this.changingThreadIds.has(input.id)) throw new Error("Wait for the work thread state change to finish.");
     this.finishingThreadIds.add(input.id);
     let deleted = 0;
     let deletingName: string | undefined;
     try {
       const snapshot = this.snapshot();
-      if (this.workThread(snapshot, input.id).status !== "active") throw new Error("Restore the work thread before finishing it.");
+      if (this.workThread(snapshot, input.id).status === "finished") throw new Error("This work thread is already finished.");
       const workspaces = snapshot.workspaces.filter((item) => item.workThreadId === input.id);
       const confirmedIds = new Set(input.workspaceIds);
       if (workspaces.length !== confirmedIds.size || workspaces.some((item) => !confirmedIds.has(item.id))) throw new Error("Workspaces changed. Refresh the checks and confirm the current list before finishing.");
@@ -720,12 +728,14 @@ export class WorkspaceService extends EventEmitter {
         if (draft.workspaces.some((item) => item.workThreadId === input.id)) throw new Error("Workspaces remain. Finish again after reviewing the current list.");
         const thread = this.workThread(draft, input.id);
         const timestamp = now();
-        Object.assign(thread, { status: "archived", archivedAt: timestamp, updatedAt: timestamp,
+        settleWorkThreadTime(thread, timestamp);
+        if (thread.lastPending && !thread.lastPending.endedAt) thread.lastPending.endedAt = timestamp;
+        Object.assign(thread, { status: "finished", finishedAt: timestamp, finishedAtEstimated: undefined, updatedAt: timestamp,
           completion: { outcome: input.outcome, note: input.note, finishedAt: timestamp } });
       });
       this.changed();
     } catch (error) {
-      throw new Error(`${deletingName ? `${deletingName}: ` : ""}${this.message(error)}\n${deleted} workspace(s) deleted. The work thread was not archived; review the remaining workspaces and retry.`);
+      throw new Error(`${deletingName ? `${deletingName}: ` : ""}${this.message(error)}\n${deleted} workspace(s) deleted. The work thread was not finished; review the remaining workspaces and retry.`);
     } finally {
       this.finishingThreadIds.delete(input.id);
     }
@@ -771,32 +781,71 @@ export class WorkspaceService extends EventEmitter {
     return inspection;
   }
 
-  async archiveWorkThread(workThreadId: string): Promise<void> {
-    this.assertThreadNotFinishing(workThreadId);
-    this.assertThreadNotCreating(workThreadId);
-    const workThread = this.workThread(this.snapshot(), workThreadId);
-    if (workThread.status === "archived") return;
-    const timestamp = now();
+  async pendingWorkThread(raw: PendingWorkThreadInput): Promise<void> {
+    const input = pendingWorkThreadSchema.parse(raw);
+    this.assertThreadNotCreating(input.id);
+    this.assertThreadNotFinishing(input.id);
+    this.assertThreadNotStarting(input.id);
+    if (this.changingThreadIds.has(input.id)) throw new Error("Wait for the work thread state change to finish.");
+    this.changingThreadIds.add(input.id);
+    try {
+      await this.store.update((draft) => {
+        this.assertThreadNotCreating(input.id);
+        this.assertThreadNotFinishing(input.id);
+        this.assertThreadNotStarting(input.id);
+        const thread = this.workThread(draft, input.id);
+        if (thread.status === "pending") return;
+        if (thread.status !== "active") throw new Error("Reopen this finished work thread before marking it Pending.");
+        for (const workspace of draft.workspaces.filter((item) => item.workThreadId === input.id)) {
+          if (workspace.status === "creating" || this.deletingWorkspaceIds.has(workspace.id)) throw new Error("Wait for workspace creation or deletion to finish.");
+          this.assertWorkspaceNotPublishing(workspace);
+        }
+        const timestamp = now();
+        settleWorkThreadTime(thread, timestamp);
+        thread.status = "pending";
+        thread.lastPending = { startedAt: timestamp, note: input.note };
+        thread.updatedAt = timestamp;
+      });
+      this.changed();
+    } finally { this.changingThreadIds.delete(input.id); }
+  }
+
+  async updateWorkThreadPendingNote(raw: PendingWorkThreadInput): Promise<void> {
+    const input = pendingWorkThreadSchema.parse(raw);
     await this.store.update((draft) => {
-      this.assertThreadNotFinishing(workThreadId);
-      this.assertThreadNotCreating(workThreadId);
-      const item = draft.workThreads.find((candidate) => candidate.id === workThreadId);
-      if (item) Object.assign(item, { status: "archived", archivedAt: timestamp, updatedAt: timestamp });
+      this.assertThreadNotFinishing(input.id);
+      const thread = this.workThread(draft, input.id);
+      if (thread.status !== "pending" || !thread.lastPending) throw new Error("This work thread is no longer pending.");
+      thread.lastPending.note = input.note;
+      thread.updatedAt = now();
     });
     this.changed();
   }
 
-  async restoreWorkThread(workThreadId: string): Promise<void> {
-    this.assertThreadNotFinishing(workThreadId);
-    const workThread = this.workThread(this.snapshot(), workThreadId);
-    if (workThread.status === "active") return;
+  async continueWorkThread(workThreadId: string): Promise<void> {
+    await this.activateWorkThread(workThreadId, "pending");
+  }
+
+  async reopenWorkThread(workThreadId: string): Promise<void> {
+    await this.activateWorkThread(workThreadId, "finished");
+  }
+
+  private async activateWorkThread(workThreadId: string, from: "pending" | "finished"): Promise<void> {
     await this.store.update((draft) => {
-      const item = draft.workThreads.find((candidate) => candidate.id === workThreadId);
-      if (item) {
-        item.status = "active";
-        item.updatedAt = now();
-        item.archivedAt = undefined;
-      }
+      this.assertThreadNotCreating(workThreadId);
+      this.assertThreadNotFinishing(workThreadId);
+      const thread = this.workThread(draft, workThreadId);
+      if (thread.status === "active") return;
+      if (thread.status !== from) throw new Error(from === "pending" ? "Reopen this finished work thread." : "Continue this pending work thread.");
+      const timestamp = now();
+      if (thread.lastPending && !thread.lastPending.endedAt) thread.lastPending.endedAt = timestamp;
+      thread.status = "active";
+      thread.activeSince = timestamp;
+      thread.elapsedMs ??= 0;
+      // An unknown historical interval stays unknown; new work must not invent it.
+      delete thread.finishedAt;
+      delete thread.finishedAtEstimated;
+      thread.updatedAt = timestamp;
     });
     this.changed();
   }
@@ -824,12 +873,16 @@ export class WorkspaceService extends EventEmitter {
     return this.git(snapshot, device).listWorkspaceLinkCandidates(checkout.path);
   }
 
-  async createWorkspace(input: CreateWorkspaceInput, workspaceId = id("ws")): Promise<string> {
+  createWorkspace(input: CreateWorkspaceInput, workspaceId = id("ws")): Promise<string> {
+    return this.withThreadStart(input.workThreadId, () => this.createWorkspaceOnce(input, workspaceId));
+  }
+
+  private async createWorkspaceOnce(input: CreateWorkspaceInput, workspaceId: string): Promise<string> {
     const timestamp = now();
     const snapshot = await this.store.update((draft) => {
       if (input.workThreadId) this.assertThreadNotFinishing(input.workThreadId);
       const thread = input.workThreadId === undefined ? undefined : this.workThread(draft, input.workThreadId);
-      if (thread && thread.status !== "active") throw new Error("Work thread is archived. Restore it before adding a workspace.");
+      if (thread) this.assertThreadActive(draft, thread.id);
       const device = this.device(draft, input.deviceId);
       const project = this.project(draft, input.projectId);
       const checkout = draft.checkouts.find((item) => item.projectId === project.id && item.deviceId === device.id);
@@ -1050,7 +1103,9 @@ export class WorkspaceService extends EventEmitter {
     if (file.kind !== "file" || !file.fileType) throw new Error("Select a PDF, HTML, or Markdown file");
     let tab!: FilePreviewTab;
     await this.store.update((draft) => {
-      if (this.workspace(draft, input.workspaceId).status !== "ready") throw new Error("Workspace is not ready");
+      const workspace = this.workspace(draft, input.workspaceId);
+      if (workspace.status !== "ready") throw new Error("Workspace is not ready");
+      if (workspace.workThreadId) this.assertThreadActive(draft, workspace.workThreadId);
       const existing = draft.filePreviewTabs.find((item) => item.workspaceId === input.workspaceId && item.path === file.path);
       if (existing) { tab = existing; return; }
       const timestamp = now();
@@ -1102,7 +1157,9 @@ export class WorkspaceService extends EventEmitter {
     const url = input.url ? normalizeBrowserUrl(input.url) : "";
     let tab!: BrowserTab;
     await this.store.update((draft) => {
-      if (this.workspace(draft, input.workspaceId).status !== "ready") throw new Error("Workspace is not ready");
+      const workspace = this.workspace(draft, input.workspaceId);
+      if (workspace.status !== "ready") throw new Error("Workspace is not ready");
+      if (workspace.workThreadId) this.assertThreadActive(draft, workspace.workThreadId);
       const timestamp = now();
       tab = { id: id("browser"), workspaceId: input.workspaceId, url, title: "Browser", order: this.nextSessionOrder(draft, input.workspaceId), createdAt: timestamp, updatedAt: timestamp };
       draft.browserTabs.push(tab);
@@ -1157,7 +1214,7 @@ export class WorkspaceService extends EventEmitter {
     const key = JSON.stringify([input.workspaceId, input.kind ?? "shell", input.name?.trim() ?? "", input.terminalPresetId]);
     const pending = this.pendingSessionCreations.get(key);
     if (pending) return pending;
-    const creation = this.createSessionOnce(input).finally(() => {
+    const creation = this.withThreadStart(this.workspace(this.snapshot(), input.workspaceId).workThreadId, () => this.createSessionOnce(input)).finally(() => {
       if (this.pendingSessionCreations.get(key) === creation) this.pendingSessionCreations.delete(key);
     });
     this.pendingSessionCreations.set(key, creation);
@@ -1169,7 +1226,7 @@ export class WorkspaceService extends EventEmitter {
     const key = JSON.stringify([input.workThreadId, input.projectId, input.deviceId, input.codexSessionId]);
     const pending = this.pendingCodexResumes.get(key);
     if (pending) return pending;
-    const creation = this.resumeCodexSessionOnce(input).finally(() => {
+    const creation = this.withThreadStart(input.workThreadId, () => this.resumeCodexSessionOnce(input)).finally(() => {
       if (this.pendingCodexResumes.get(key) === creation) this.pendingCodexResumes.delete(key);
     });
     this.pendingCodexResumes.set(key, creation);
@@ -1202,7 +1259,7 @@ export class WorkspaceService extends EventEmitter {
       if (this.deletingWorkspaceIds.has(workspace.id)) throw new Error("Workspace deletion is already in progress.");
     }
     if (workspace.status !== "ready") throw new Error("Workspace is not ready");
-    if (workspace.workThreadId) this.assertThreadNotFinishing(workspace.workThreadId);
+    if (workspace.workThreadId) this.assertThreadActive(snapshot, workspace.workThreadId);
     const device = this.device(snapshot, workspace.deviceId);
     const connection = this.connection(snapshot, device.id);
     const preset = input.terminalPresetId ? device.terminalPresets?.find((item) => item.id === input.terminalPresetId) : undefined;
@@ -1236,11 +1293,11 @@ export class WorkspaceService extends EventEmitter {
     let created: Session | undefined;
     try {
       await this.store.update((draft) => {
-        if (workspace.workThreadId) this.assertThreadNotFinishing(workspace.workThreadId);
+        if (workspace.workThreadId) this.assertThreadActive(draft, workspace.workThreadId);
         this.workspace(draft, workspace.id);
         if (codexResume) {
           const thread = draft.workThreads.find((item) => item.id === codexResume.input.workThreadId);
-          if (thread?.status !== "active") throw new Error("Restore this Work Thread before resuming a Codex session.");
+          if (thread?.status !== "active") throw new Error("Continue or reopen this Work Thread before resuming a Codex session.");
           if (this.deletingWorkspaceIds.has(workspace.id)) throw new Error("Workspace deletion is already in progress.");
         }
         created = { ...session, pid };
@@ -1313,7 +1370,7 @@ export class WorkspaceService extends EventEmitter {
     const snapshot = this.snapshot();
     const workspace = this.workspace(snapshot, input.workspaceId);
     if (workspace.status !== "ready") throw new Error("Workspace is not ready");
-    if (workspace.workThreadId) this.assertThreadNotFinishing(workspace.workThreadId);
+    if (workspace.workThreadId) this.assertThreadActive(snapshot, workspace.workThreadId);
     if (this.deletingWorkspaceIds.has(workspace.id)) throw new Error("Workspace deletion is already in progress.");
     const checkout = snapshot.checkouts.find((item) => item.id === workspace.checkoutId);
     if (!checkout || checkout.isGit === false) throw new Error("This workspace is not a Git repository.");
@@ -1375,7 +1432,7 @@ export class WorkspaceService extends EventEmitter {
   openWorkspaceTmuxInIterm(workspaceId: string): Promise<void> {
     const pending = this.pendingTmuxOpens.get(workspaceId);
     if (pending) return pending;
-    const opening = this.openWorkspaceTmuxInItermOnce(workspaceId).finally(() => {
+    const opening = this.withThreadStart(this.workspace(this.snapshot(), workspaceId).workThreadId, () => this.openWorkspaceTmuxInItermOnce(workspaceId)).finally(() => {
       if (this.pendingTmuxOpens.get(workspaceId) === opening) this.pendingTmuxOpens.delete(workspaceId);
     });
     this.pendingTmuxOpens.set(workspaceId, opening);
@@ -1419,7 +1476,14 @@ export class WorkspaceService extends EventEmitter {
     await this.externalTerminal.open(itermTmuxCommand(workspace, device, connection, tmuxSessionName, tmuxExecutable));
   }
 
-  async resumeSession(sessionId: string): Promise<void> {
+  resumeSession(sessionId: string): Promise<void> {
+    const snapshot = this.snapshot();
+    const session = snapshot.sessions.find((item) => item.id === sessionId);
+    if (!session) return Promise.reject(new Error("Terminal session not found"));
+    return this.withThreadStart(this.workspace(snapshot, session.workspaceId).workThreadId, () => this.resumeSessionOnce(sessionId));
+  }
+
+  private async resumeSessionOnce(sessionId: string): Promise<void> {
     const snapshot = this.snapshot();
     const session = snapshot.sessions.find((item) => item.id === sessionId);
     if (!session) throw new Error("Terminal session not found");
@@ -1817,12 +1881,35 @@ export class WorkspaceService extends EventEmitter {
     if (!value) throw new Error("Workspace not found");
     return value;
   }
+  private assertThreadActive(snapshot: AppSnapshot, threadId: string): void {
+    this.assertThreadNotFinishing(threadId);
+    if (this.changingThreadIds.has(threadId)) throw new Error("Wait for the work thread state change to finish.");
+    const thread = this.workThread(snapshot, threadId);
+    if (thread.status !== "active") throw new Error(thread.status === "pending" ? "Continue this pending work thread before starting new work." : "Reopen this finished work thread before starting new work.");
+  }
+
+  private assertThreadNotStarting(threadId: string): void {
+    if (this.threadStarts.get(threadId)) throw new Error("Wait for workspace or terminal initialization to finish.");
+  }
+
+  private async withThreadStart<T>(threadId: string | undefined, operation: () => Promise<T>): Promise<T> {
+    if (!threadId) return operation();
+    this.assertThreadActive(this.snapshot(), threadId);
+    this.threadStarts.set(threadId, (this.threadStarts.get(threadId) ?? 0) + 1);
+    try { return await operation(); }
+    finally {
+      const remaining = (this.threadStarts.get(threadId) ?? 1) - 1;
+      if (remaining) this.threadStarts.set(threadId, remaining);
+      else this.threadStarts.delete(threadId);
+    }
+  }
+
   private assertThreadNotFinishing(threadId: string): void {
     if (this.finishingThreadIds.has(threadId)) throw new Error("Work thread finish is in progress. Wait for it to complete.");
   }
 
   private assertThreadNotCreating(threadId: string): void {
-    if (this.workThreadCreation.isCreatingThread(threadId)) throw new Error("Wait for workspace creation to finish before archiving or deleting this work thread.");
+    if (this.workThreadCreation.isCreatingThread(threadId)) throw new Error("Wait for workspace creation to finish before changing this work thread.");
   }
 
   private changed(): void { this.emit("changed"); }

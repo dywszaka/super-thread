@@ -30,11 +30,11 @@ test("TODO IPC rejects empty titles, invalid dates and unexpected fields", () =>
 
 test("TODO thread search excludes archived threads and matches literal names regardless of case", () => {
   const base: WorkThread = { id: "active", name: "Ship [UI] 中文", status: "active", pinned: false, createdAt: "then", updatedAt: "then" };
-  const threads = [base, { ...base, id: "archived", status: "archived" as const }, { ...base, id: "other", name: "Backend" }];
+  const threads = [base, { ...base, id: "finished", status: "finished" as const }, { ...base, id: "other", name: "Backend" }];
   assert.deepEqual(todoThreadOptions(threads).map((thread) => thread.id), ["active", "other"]);
   assert.deepEqual(todoThreadOptions(threads, "  [ui] 中文  ").map((thread) => thread.id), ["active"]);
   assert.deepEqual(todoThreadOptions(threads, "absent"), []);
-  assert.deepEqual(todoThreadOptions([{ ...base, status: "archived" }]), []);
+  assert.deepEqual(todoThreadOptions([{ ...base, status: "finished" }]), []);
 });
 
 test("standalone TODOs keep their Work/Life scope, survive reload and thread deletion, and support all mutations", async () => {
@@ -66,8 +66,8 @@ test("standalone TODOs keep their Work/Life scope, survive reload and thread del
   await service.updateTodo({ ...target, completed: true });
   assert.equal(service.snapshot().standaloneTodos.find((todo) => todo.id === target.id)!.completedAt, completedAt);
   assert.equal(service.snapshot().workThreads[0]!.documentUpdatedAt, snapshot.workThreads[0]!.documentUpdatedAt);
-  await service.archiveWorkThread(threadId);
-  await assert.rejects(service.createTodo({ workThreadId: threadId, title: "Rejected", date: "2026-12-07" }), /archived/);
+  await service.finishWorkThread({ id: threadId, workspaceIds: [], forceWorkspaceIds: [] });
+  await assert.rejects(service.createTodo({ workThreadId: threadId, title: "Rejected", date: "2026-12-07" }), /finished/);
   // Archived TODO history remains editable even though new items require an active thread.
   await service.updateTodo({ workThreadId: threadId, id: snapshot.workThreads[0]!.todos![0]!.id, completed: true });
   await service.deleteWorkThread(threadId);
@@ -89,7 +89,7 @@ test("thread retention uses completion time with an inclusive seven-day boundary
   const base: Todo = { id: "pending", title: "Old pending", date: "2020-01-01", createdAt: "2020-01-01T00:00:00Z", updatedAt: "2020-01-01T00:00:00Z" };
   const todos = [base, { ...base, id: "boundary", completedAt: "2026-10-03T12:00:00Z" }, { ...base, id: "expired", completedAt: "2026-10-03T11:59:59.999Z" }, { ...base, id: "recent", completedAt: "2026-10-10T11:00:00Z" }];
   assert.deepEqual(visibleThreadTodos(todos, now).map((todo) => todo.id), ["pending", "boundary", "recent"]);
-  const thread: WorkThread = { id: "archived", name: "History", status: "archived", pinned: false, todos, createdAt: base.createdAt, updatedAt: base.updatedAt };
+  const thread: WorkThread = { id: "finished", name: "History", status: "finished", pinned: false, todos, createdAt: base.createdAt, updatedAt: base.updatedAt };
   assert.equal(todoEntries([thread]).length, 4);
   assert.equal(todoEntries([thread], true, now).length, 3);
   assert.equal(visibleThreadTodos(todos, now + 1).some((todo) => todo.id === "boundary"), false);
@@ -120,15 +120,15 @@ test("TODO persistence survives concurrent document saves, archive, reload and r
   await service.updateTodo({ ...target, title: "Updated", date: "2026-10-09", completed: true });
   assert.equal(service.snapshot().workThreads[0]!.todos![0]!.completedAt, completedAt);
   assert.equal(service.snapshot().workThreads[0]!.documentUpdatedAt, thread.documentUpdatedAt);
-  await service.archiveWorkThread(threadId);
+  await service.finishWorkThread({ id: threadId, workspaceIds: [], forceWorkspaceIds: [] });
   const reloadedStore = new JsonStore(path);
   const persisted = await reloadedStore.load();
   assert.equal(todoEntries(persisted.workThreads).length, 2);
-  assert.equal(persisted.workThreads[0]!.status, "archived");
+  assert.equal(persisted.workThreads[0]!.status, "finished");
   const reloadedService = new WorkspaceService(reloadedStore);
   await reloadedService.updateTodo({ ...target, completed: false });
   assert.equal(reloadedService.snapshot().workThreads[0]!.todos![0]!.completedAt, undefined);
-  await reloadedService.restoreWorkThread(threadId);
+  await reloadedService.reopenWorkThread(threadId);
   await reloadedService.deleteTodo(target);
   await assert.rejects(reloadedService.updateTodo({ ...target, completed: true }), /not found/);
   await assert.rejects(reloadedService.createTodo({ workThreadId: "missing", title: "Orphan", date: "2026-10-10" }), /not found/);

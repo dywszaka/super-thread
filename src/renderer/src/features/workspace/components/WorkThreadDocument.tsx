@@ -1,7 +1,8 @@
+import { WorkThreadContinueButton, WorkThreadStateBanner } from "./WorkThreadState";
 import { WorkThreadAge } from "./WorkThreadAge";
 import { TodoList } from "./TodoList";
 import { MarkdownEditor } from "./MarkdownEditor";
-import { ArrowLeft, Check, CircleCheck, FileText, Loader2, Plus, X } from "lucide-react";
+import { ArrowLeft, Pause, Check, CircleCheck, FileText, Loader2, Plus, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -75,14 +76,20 @@ export function WorkThreadDocument({ thread, snapshot, onClose, backToList = fal
           <span className={`document-save-status ${state.status}`} role="status" aria-live="polite">
             {state.status === "saved" ? <><Check size={13} /> Saved</> : state.status === "error" ? "Save failed" : <><Loader2 className="spinning" size={13} /> {state.status === "saving" ? "Saving…" : "Unsaved changes"}</>}
           </span>
-          {thread.status === "active" && <button className="icon-button" title="Finish work thread" aria-label="Finish work thread" onClick={() => useWorkbenchStore.getState().openFinishWorkThread(thread.id)}><CircleCheck size={16} /></button>}
-          {onClose ? backToList ? <button className="button" onClick={onClose}><ArrowLeft size={14} /> Back to list</button> : <button className="icon-button" onClick={onClose} aria-label="Close document"><X size={16} /></button> : <button className="button" onClick={() => openWorkspaceDialog(thread.id)}><Plus size={14} /> New Workspace</button>}
+          {thread.status === "active" && <button className="icon-button" title="Pending work thread" aria-label="Pending work thread" onClick={() => useWorkbenchStore.getState().openPendingWorkThread(thread.id)}><Pause size={16} /></button>}
+          {thread.status === "finished" && <WorkThreadContinueButton thread={thread} />}
+          {thread.status !== "finished" && <button className="icon-button" title="Finish work thread" aria-label="Finish work thread" onClick={() => useWorkbenchStore.getState().openFinishWorkThread(thread.id)}><CircleCheck size={16} /></button>}
+          {onClose ? backToList ? <button className="button" onClick={onClose}><ArrowLeft size={14} /> Back to list</button> : <button className="icon-button" onClick={onClose} aria-label="Close document"><X size={16} /></button> : thread.status === "active" && <button className="button" onClick={() => openWorkspaceDialog(thread.id)}><Plus size={14} /> New Workspace</button>}
         </div>
       </header>
+      <WorkThreadStateBanner thread={thread} />
       {thread.completion && <details className="thread-completion no-drag">
-        <summary>{thread.status === "active" ? "Last finish" : "Finished"}: {thread.completion.outcome === "completed" ? "Completed" : "Cancelled"} · <time dateTime={thread.completion.finishedAt}>{new Date(thread.completion.finishedAt).toLocaleString()}</time></summary>
+        <summary>{thread.status !== "finished" ? "Last finish" : "Finished"}: {thread.completion.outcome === "completed" ? "Completed" : "Cancelled"} · <time dateTime={thread.completion.finishedAt}>{new Date(thread.completion.finishedAt).toLocaleString()}</time></summary>
         <p className="selectable">{thread.completion.note || "No note provided."}</p>
       </details>}
+      {thread.lastPending?.endedAt && <details className="thread-completion no-drag"><summary>Last pending · {new Date(thread.lastPending.startedAt).toLocaleString()} – {new Date(thread.lastPending.endedAt).toLocaleString()}</summary><p className="selectable">{thread.lastPending.note || "No note provided."}</p></details>}
+      {thread.status === "finished" && !thread.completion && <p className="thread-completion no-drag">Finished{thread.finishedAt ? ` · ${thread.finishedAtEstimated ? "Estimated " : ""}${new Date(thread.finishedAt).toLocaleString()}` : ""}</p>}
+      {thread.status === "pending" && <div className="thread-workspace-links no-drag">{snapshot.workspaces.filter((workspace) => workspace.workThreadId === thread.id).map((workspace) => <button type="button" className="button" key={workspace.id} onClick={() => useWorkbenchStore.getState().openWorkspace(workspace)}>Open {workspace.name}</button>)}</div>}
       <div className="thread-document-age no-drag"><WorkThreadAge thread={thread} details visibility="reminders" /></div>
       <div className="thread-document-toolbar no-drag">
         <div className="segmented" role="tablist" aria-label="Work thread content" onKeyDown={(event) => {
@@ -117,7 +124,7 @@ export function WorkThreadDocument({ thread, snapshot, onClose, backToList = fal
         let url: string;
         try { url = normalizeBrowserUrl(href); }
         catch { toast.error("Enter an HTTP or HTTPS address without credentials."); return; }
-        if (thread.status !== "active") { toast.error("Restore this work thread before opening links in Browser."); return; }
+        if (thread.status !== "active") { toast.error("Continue or reopen this work thread before opening links in Browser."); return; }
         if (!browserWorkspaces.length) { toast.error("Create or repair a workspace in this work thread before opening links in Browser."); return; }
         if (browserWorkspaces.length === 1) { void openBrowser(url, browserWorkspaces[0]!.id); return; }
         setLinkError("");
@@ -127,7 +134,7 @@ export function WorkThreadDocument({ thread, snapshot, onClose, backToList = fal
       </section>
       {tab === "todos" && <div className="thread-todos-panel" role="tabpanel" id={`todos-panel-${thread.id}`} aria-labelledby={`todos-tab-${thread.id}`}><TodoList threads={[thread]} recentOnly /></div>}
       {tab === "changes" && <div className="thread-changes-panel no-drag" role="tabpanel" id={`changes-panel-${thread.id}`} aria-labelledby={`changes-tab-${thread.id}`}>
-        {!thread.workspaceChanges?.length && <p className="creation-note">Workspace deletion summaries will appear here. They remain available after Finish and archival.</p>}
+        {!thread.workspaceChanges?.length && <p className="creation-note">Workspace deletion summaries will appear here. They remain available after Finish.</p>}
         {[...(thread.workspaceChanges ?? [])].reverse().map((record) => <section key={record.workspaceId} className="creation-workspace">
           <div className="creation-workspace-heading"><strong>{record.name}</strong><span>{record.outcome === "deleted" ? "Deleted" : record.outcome === "failed" ? "Deletion failed" : "Result unconfirmed"}</span></div>
           <p>{record.projectName} · {record.deviceName}</p>

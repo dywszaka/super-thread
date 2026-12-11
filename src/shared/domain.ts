@@ -3,7 +3,7 @@ import type { WorkspaceGitBaseline, WorkspaceChangeRecord } from "./workspace-ch
 import type { WorkThreadCompletion } from "./work-thread-finish";
 
 export type DeviceStatus = "online" | "offline" | "unknown";
-export type WorkThreadStatus = "active" | "archived";
+export type WorkThreadStatus = "active" | "pending" | "finished";
 export type WorkThreadType = "work" | "life";
 export type WorkspaceStatus = "creating" | "ready" | "error";
 export type WorkspaceKind = "main" | "worktree";
@@ -13,7 +13,7 @@ export type SessionKind = ManagedSessionKind;
 export type SessionActivityStatus = "idle" | "busy" | "waiting-input" | "unknown";
 export type SessionExitReason = "process-exit" | "user-closed" | "runtime-stopped" | "restore-failed";
 
-export const CURRENT_SCHEMA_VERSION = 19;
+export const CURRENT_SCHEMA_VERSION = 20;
 
 export interface AppSettings {
   workThreadTemplate: string;
@@ -50,12 +50,20 @@ export interface WorkThread {
   projectIds?: string[];
   workspaceChanges?: WorkspaceChangeRecord[];
   codexSessions?: CodexSessionRecord[];
-  /** Last successful Finish; absent for threads that were only archived. */
+  /** Last successful Finish; legacy archived threads may have no outcome. */
   completion?: WorkThreadCompletion;
+  /** Settled active time; optional only for legacy inputs. */
+  elapsedMs?: number;
+  activeSince?: string;
+  lastPending?: { startedAt: string; endedAt?: string; note: string };
+  finishedAt?: string;
+  finishedAtEstimated?: boolean;
+  timingUnknown?: boolean;
   createdAt: string;
   updatedAt: string;
-  archivedAt?: string;
 }
+
+export interface PendingWorkThreadInput { id: string; note?: string; }
 
 export interface Project {
   id: string;

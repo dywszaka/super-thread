@@ -5,9 +5,9 @@ import { createJSONStorage, persist, type StateStorage } from "zustand/middlewar
 import type { WorkspaceScope } from "../features/workspace/selection";
 import type { ManagedSessionKind, Workspace, WorkThreadType } from "@/shared/domain";
 
-type SidebarSection = "pinned" | "workThreads" | "workspaces";
+type SidebarSection = "pinned" | "workThreads" | "pending" | "workspaces";
 
-type DialogName = "mergeRequest" | "deleteWorkspace" | "finishThread" | "project" | "setupProject" | "device" | "workThread" | "workspace" | null;
+type DialogName = "pendingThread" | "mergeRequest" | "deleteWorkspace" | "finishThread" | "project" | "setupProject" | "device" | "workThread" | "workspace" | null;
 
 const memoryStorage: StateStorage = {
   getItem: () => null,
@@ -52,6 +52,9 @@ interface WorkbenchState {
   sessionCreateRequests: Array<{ id: string; workspaceId: string; kind: ManagedSessionKind }>;
   dialog: DialogName;
   finishThreadId: string | null;
+  pendingThreadId: string | null;
+  pendingNoteOnly: boolean;
+  openPendingWorkThread(id: string, noteOnly?: boolean): void;
   deleteWorkspaceId: string | null;
   openDeleteWorkspace(id: string): void;
   openFinishWorkThread(id: string): void;
@@ -124,11 +127,14 @@ export const useWorkbenchStore = create<WorkbenchState>()(
     setWorkspaceDocumentWidth: (ratio) => set({ workspaceDocumentWidth: Number.isFinite(ratio) ? Math.min(0.65, Math.max(0.2, ratio)) : 1 / 3 }),
     focusMode: false,
     expandedThreadIds: [],
-    collapsedSidebarSections: { pinned: false, workThreads: false, workspaces: false },
+    collapsedSidebarSections: { pinned: false, workThreads: false, pending: true, workspaces: false },
     sessionCreateRequests: [],
     setupProjectTarget: null,
     dialog: null,
     finishThreadId: null,
+    pendingThreadId: null,
+    pendingNoteOnly: false,
+    openPendingWorkThread: (pendingThreadId, pendingNoteOnly = false) => set({ dialog: "pendingThread", pendingThreadId, pendingNoteOnly }),
     deleteWorkspaceId: null,
     openDeleteWorkspace: (deleteWorkspaceId) => set({ dialog: "deleteWorkspace", deleteWorkspaceId }),
     openFinishWorkThread: (finishThreadId) => set({ dialog: "finishThread", finishThreadId }),
@@ -189,7 +195,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(
     storage: createJSONStorage(() => typeof window === "undefined" ? memoryStorage : window.localStorage),
     merge: (persisted, current) => {
       const saved = persisted as Partial<WorkbenchState> | undefined;
-      return { ...current, ...saved, sidebarView: saved?.sidebarView === "activity" ? "activity" : "workspace" };
+      return { ...current, ...saved, collapsedSidebarSections: { ...current.collapsedSidebarSections, ...saved?.collapsedSidebarSections }, sidebarView: saved?.sidebarView === "activity" ? "activity" : "workspace" };
     },
     partialize: (state) => ({
       workThreadType: state.workThreadType,

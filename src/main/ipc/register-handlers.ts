@@ -25,6 +25,7 @@ import {
   deleteTerminalPresetSchema,
   createWorkThreadSchema,
   finishWorkThreadSchema,
+  pendingWorkThreadSchema,
   workThreadCreationSchema,
   renameWorkThreadSchema,
   createWorkspaceSchema,
@@ -155,8 +156,10 @@ export function registerIpcHandlers(service: WorkspaceService, finishDocumentClo
   handle(channels.setWorkThreadType, (_event, input) => service.setWorkThreadType(setWorkThreadTypeSchema.parse(input)));
   handle(channels.inspectWorkThreadFinish, (_event, id) => service.inspectWorkThreadFinish(sessionIdSchema.parse(id)));
   handle(channels.finishWorkThread, (_event, input) => service.finishWorkThread(finishWorkThreadSchema.parse(input)));
-  handle(channels.archiveWorkThread, (_event, id) => service.archiveWorkThread(sessionIdSchema.parse(id)));
-  handle(channels.restoreWorkThread, (_event, id) => service.restoreWorkThread(sessionIdSchema.parse(id)));
+  handle(channels.pendingWorkThread, (_event, input) => service.pendingWorkThread(pendingWorkThreadSchema.parse(input)));
+  handle(channels.continueWorkThread, (_event, id) => service.continueWorkThread(sessionIdSchema.parse(id)));
+  handle(channels.updateWorkThreadPendingNote, (_event, input) => service.updateWorkThreadPendingNote(pendingWorkThreadSchema.parse(input)));
+  handle(channels.reopenWorkThread, (_event, id) => service.reopenWorkThread(sessionIdSchema.parse(id)));
   handle(channels.deleteWorkThread, (_event, id) => service.deleteWorkThread(sessionIdSchema.parse(id)));
   handle(channels.createWorkspace, (_event, input) => service.createWorkspace(createWorkspaceSchema.parse(input)));
   handle(channels.listWorkspaceLinkCandidates, (_event, input) => service.listWorkspaceLinkCandidates(workspaceLinkInputSchema.parse(input)));

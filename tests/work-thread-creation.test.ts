@@ -77,7 +77,7 @@ test("preflight rejects batch names, main ownership and unavailable checkout wit
     if (kind === "checkout") f.snapshot.checkouts = [];
     if (kind === "non-git") f.snapshot.checkouts[0]!.isGit = false;
     if (kind === "existing-name") f.snapshot.workspaces.push({ id: "old", name: "one", kind: "main", projectId: "project", deviceId: "local", checkoutId: "checkout-local", path: "/repo", branch: "main", baseBranch: "main", status: "ready", createdAt: "now", updatedAt: "now" });
-    if (kind === "thread-name") f.snapshot.workThreads.push({ id: "old", name: "FEATURE", status: "archived", pinned: false, createdAt: "now", updatedAt: "now" });
+    if (kind === "thread-name") f.snapshot.workThreads.push({ id: "old", name: "FEATURE", status: "finished", pinned: false, createdAt: "now", updatedAt: "now" });
     assert.throws(() => f.coordinator.submit(f.input));
     assert.equal(f.coordinator.current(), null);
     assert.equal(f.calls.length, 0);
@@ -164,7 +164,7 @@ test("directory sharing warnings include all owners, archived threads and standa
   f.coordinator.submit(f.input);
   const created = await f.finish();
   const workspace = f.snapshot.workspaces[0]!;
-  f.snapshot.workThreads[0]!.status = "archived";
+  f.snapshot.workThreads[0]!.status = "finished";
   f.snapshot.workspaces.push({ ...workspace, id: "standalone", name: "standalone-main", workThreadId: undefined });
   const warning = projectDirectorySharingWarning(f.snapshot, configuration)!;
   assert.match(warning, /first-main.*Work Thread: Feature/);

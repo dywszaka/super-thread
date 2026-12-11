@@ -1,5 +1,6 @@
+import { WorkThreadContinueButton } from "./WorkThreadState";
 import { useOnboardingStore } from "../../../state/onboarding-store";
-import { ArrowRightLeft, ListFilter, ListTodo, Archive, CircleCheck, ChevronDown, ChevronLeft, ChevronRight, FolderGit2, Laptop, Layers3, MessagesSquare, MonitorCog, Pencil, Pin, Plus, Server, Settings } from "lucide-react";
+import { ArrowRightLeft, ListFilter, ListTodo, Pause, CircleCheck, ChevronDown, ChevronLeft, ChevronRight, FolderGit2, Laptop, Layers3, MessagesSquare, MonitorCog, Pencil, Pin, Plus, Server, Settings } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { AppSnapshot, ReorderWorkThreadsInput, WorkThread, Workspace } from "@/shared/domain";
@@ -72,6 +73,7 @@ export function Sidebar({ snapshot }: { snapshot: AppSnapshot }): React.ReactNod
   const [threadMenuBusy, setThreadMenuBusy] = useState(false);
   const typedThreads = useMemo(() => threadsOfType(snapshot.workThreads, selectedType), [snapshot.workThreads, selectedType]);
   const activeThreads = useMemo(() => sortedWorkThreads(typedThreads.filter((thread) => thread.status === "active")), [typedThreads]);
+  const pendingThreads = useMemo(() => typedThreads.filter((thread) => thread.status === "pending").sort((a, b) => (b.lastPending?.startedAt ?? "").localeCompare(a.lastPending?.startedAt ?? "")), [typedThreads]);
   const allActiveWorkspaces = useMemo(() => visibleWorkspaces(snapshot, { type: "all-workspaces" }), [snapshot]);
   const standaloneWorkspaces = snapshot.workspaces.filter((workspace) => workspace.workThreadId === undefined);
   const pinnedThreads = activeThreads.filter((thread) => thread.pinned);
@@ -160,22 +162,6 @@ export function Sidebar({ snapshot }: { snapshot: AppSnapshot }): React.ReactNod
     setThreadMenuBusy(true);
     try {
       await window.desktop.setWorkThreadPinned({ id: thread.id, pinned });
-    } catch (error) {
-      toast.error(cleanError(error));
-    } finally {
-      setThreadMenuBusy(false);
-    }
-  };
-
-  const archiveThread = async (): Promise<void> => {
-    const thread = threadMenu?.thread;
-    if (!thread) return;
-    setThreadMenu(null);
-    if (!confirm(`Archive “${thread.name}”?\n\nIts workspaces will be hidden from active views. Running terminal sessions will continue.`)) return;
-    setThreadMenuBusy(true);
-    try {
-      await window.desktop.archiveWorkThread(thread.id);
-      toast.success(`${thread.name} archived`);
     } catch (error) {
       toast.error(cleanError(error));
     } finally {
@@ -330,6 +316,12 @@ export function Sidebar({ snapshot }: { snapshot: AppSnapshot }): React.ReactNod
           {activeThreads.filter((thread) => !thread.pinned).map(threadRow)}
         </div>
         <div className="sidebar-separator" />
+        <SidebarSectionHeading title={`Pending · ${pendingThreads.length}`} listId="sidebar-pending" collapsed={collapsedSidebarSections.pending} onToggle={() => toggleSidebarSection("pending")} />
+        <div id="sidebar-pending" className="scope-list thread-list" hidden={collapsedSidebarSections.pending}>
+          {pendingThreads.length === 0 && <p className="sidebar-empty">No pending threads</p>}
+          {pendingThreads.map((thread) => <button type="button" key={thread.id} className={`scope-row ${scope.type === "work-thread" && scope.id === thread.id && !activeWorkspaceId ? "selected" : ""}`} aria-current={scope.type === "work-thread" && scope.id === thread.id && !activeWorkspaceId ? "page" : undefined} title={thread.lastPending?.note || thread.name} onClick={() => setWorkThreadFilter(thread.id)} onContextMenu={(event) => { event.preventDefault(); setThreadMenu({ thread, x: Math.min(event.clientX, window.innerWidth - 240), y: Math.min(event.clientY, window.innerHeight - 250) }); }}><span><Pause size={14} aria-hidden="true" /><em>{thread.name}</em></span></button>)}
+        </div>
+        <div className="sidebar-separator" />
         <SidebarSectionHeading title="Workspaces" listId="sidebar-workspaces" collapsed={collapsedSidebarSections.workspaces} onToggle={() => toggleSidebarSection("workspaces")} createLabel="New standalone workspace" onCreate={() => openWorkspaceDialog()} />
         <div id="sidebar-workspaces" className="scope-list" hidden={collapsedSidebarSections.workspaces}>
           {unpinnedWorkspaces.length === 0 && <p className="sidebar-empty">{standaloneWorkspaces.length ? "All workspaces are pinned" : "No standalone workspaces"}</p>}
@@ -359,7 +351,7 @@ export function Sidebar({ snapshot }: { snapshot: AppSnapshot }): React.ReactNod
         </button>
         <div className="context-menu-separator" />
         <button type="button" disabled={threadMenuBusy} onClick={() => { const id = threadMenu.thread.id; setThreadMenu(null); useWorkbenchStore.getState().openFinishWorkThread(id); }}><CircleCheck size={13} /><span>Finish work thread…</span></button>
-        <button type="button" disabled={threadMenuBusy} onClick={() => void archiveThread()}><Archive size={13} /><span>Archive work thread</span></button>
+        {threadMenu.thread.status === "active" ? <button type="button" disabled={threadMenuBusy} onClick={() => { const id = threadMenu.thread.id; setThreadMenu(null); useWorkbenchStore.getState().openPendingWorkThread(id); }}><Pause size={13} /><span>Pending work thread…</span></button> : <WorkThreadContinueButton thread={threadMenu.thread} onSuccess={() => setThreadMenu(null)} />}
       </div>}
       {workspaceMenu && <div
         ref={workspaceMenuRef}

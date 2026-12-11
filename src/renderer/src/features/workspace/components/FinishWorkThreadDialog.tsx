@@ -21,7 +21,7 @@ export function FinishWorkThreadDialog({ snapshot }: { snapshot: AppSnapshot }):
   const fieldId = useId();
   const inspection = useQuery({ queryKey: ["finish-work-thread", finishThreadId], queryFn: () => window.desktop.inspectWorkThreadFinish(finishThreadId!), enabled: Boolean(thread), retry: false, refetchOnWindowFocus: false, refetchOnMount: "always" });
   const workspaces = inspection.data?.workspaces ?? [];
-  const valid = Boolean(thread?.status === "active" && inspection.data && !inspection.isFetching && !inspection.error && workspaces.every((item) => !item.error && (item.risks.length === 0 || approved.includes(item.workspaceId))));
+  const valid = Boolean(thread && thread.status !== "finished" && inspection.data && !inspection.isFetching && !inspection.error && workspaces.every((item) => !item.error && (item.risks.length === 0 || approved.includes(item.workspaceId))));
   const refresh = async (): Promise<void> => {
     setApproved([]);
     await inspection.refetch();
@@ -35,8 +35,8 @@ export function FinishWorkThreadDialog({ snapshot }: { snapshot: AppSnapshot }):
       for (const workspace of workspaces) useWorkbenchStore.getState().setActiveSession(workspace.workspaceId, null);
       await client.invalidateQueries({ queryKey: ["snapshot"] });
       const state = useWorkbenchStore.getState();
-      if (state.scope.type === "work-thread" && state.scope.id === finishThreadId) state.showAllWorkThreads();
-      toast.success(`${thread?.name ?? "Work thread"} ${outcome === "completed" ? "completed" : "cancelled"} and archived`);
+      if (state.scope.type === "work-thread" && state.scope.id === finishThreadId) state.setActiveWorkspace(null);
+      toast.success(`${thread?.name ?? "Work thread"} ${outcome === "completed" ? "completed" : "cancelled"} and finished`);
       closeDialog();
     } catch (error) {
       setError(message(error));
@@ -44,7 +44,7 @@ export function FinishWorkThreadDialog({ snapshot }: { snapshot: AppSnapshot }):
       await refresh();
     } finally { setBusy(false); }
   };
-  return <Modal open title="Finish work thread" description={`Delete all workspaces in “${thread?.name ?? "this work thread"}”, then archive it. Its document and TODOs are kept.`} busy={busy} onClose={closeDialog} onSubmit={submit} footer={<>
+  return <Modal open title="Finish work thread" description={`Delete all workspaces in “${thread?.name ?? "this work thread"}”, then finish it. Its document and TODOs are kept.`} busy={busy} onClose={closeDialog} onSubmit={submit} footer={<>
     <button type="button" className="button" disabled={busy} onClick={closeDialog}>Go back</button>
     <button type="button" className="button" disabled={busy || inspection.isFetching || !thread} onClick={() => void refresh()}>Refresh checks</button>
     <button type="submit" className="button primary" disabled={busy || !valid}>{busy ? "Finishing…" : "Finish Work Thread"}</button>
@@ -55,7 +55,7 @@ export function FinishWorkThreadDialog({ snapshot }: { snapshot: AppSnapshot }):
         <label><input type="radio" name="outcome" value="completed" checked={outcome === "completed"} onChange={() => setOutcome("completed")} />Completed</label>
         <label><input type="radio" name="outcome" value="cancelled" checked={outcome === "cancelled"} onChange={() => setOutcome("cancelled")} />Cancelled</label>
       </div>
-      <p id={`${fieldId}-help`} className="creation-note">Both outcomes clean up all workspaces and archive the thread. Go back closes this dialog without finishing.</p>
+      <p id={`${fieldId}-help`} className="creation-note">Both outcomes clean up all workspaces and finish the thread. Go back closes this dialog without finishing.</p>
     </fieldset>
     <div className="field">
       <label htmlFor={`${fieldId}-note`}>Note (optional)</label>
@@ -65,7 +65,7 @@ export function FinishWorkThreadDialog({ snapshot }: { snapshot: AppSnapshot }):
     {!thread && <p className="field-error" role="alert">This work thread no longer exists.</p>}
     {inspection.isFetching && <p role="status">Checking workspaces…</p>}
     {inspection.error && <p className="field-error" role="alert">{message(inspection.error)}</p>}
-    {inspection.data && workspaces.length === 0 && <p>No workspaces remain. Finish will archive this work thread.</p>}
+    {inspection.data && workspaces.length === 0 && <p>No workspaces remain. Finish will finish this work thread.</p>}
     {workspaces.map((item) => <section className="creation-workspace" key={item.workspaceId}>
       <div className="creation-workspace-heading"><strong>{item.name}</strong><span>{item.keepsDirectory ? "Keep directory" : "Delete worktree"}</span></div>
       <p>{item.projectName} · {item.deviceName}</p>

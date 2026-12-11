@@ -158,13 +158,13 @@ test("all workspaces clears workspace selection while preserving terminal select
 test("sidebar sections collapse independently without changing navigation or thread expansion", () => {
   const { setWorkThreadFilter, openWorkspace, toggleSidebarSection } = useWorkbenchStore.getState();
   const { collapsedSidebarSections } = useWorkbenchStore.getInitialState();
-  assert.deepEqual(collapsedSidebarSections, { pinned: false, workThreads: false, workspaces: false });
+  assert.deepEqual(collapsedSidebarSections, { pinned: false, workThreads: false, pending: true, workspaces: false });
   useWorkbenchStore.setState({ collapsedSidebarSections, expandedThreadIds: [] });
 
   setWorkThreadFilter("thread-a");
   openWorkspace({ id: "standalone" });
   toggleSidebarSection("workThreads");
-  assert.deepEqual(useWorkbenchStore.getState().collapsedSidebarSections, { pinned: false, workThreads: true, workspaces: false });
+  assert.deepEqual(useWorkbenchStore.getState().collapsedSidebarSections, { pinned: false, workThreads: true, pending: true, workspaces: false });
   toggleSidebarSection("workspaces");
   assert.deepEqual(useWorkbenchStore.getState().scope, { type: "all-workspaces" });
   assert.equal(useWorkbenchStore.getState().activeWorkspaceId, "standalone");
@@ -172,7 +172,7 @@ test("sidebar sections collapse independently without changing navigation or thr
 
   const partialize = useWorkbenchStore.persist.getOptions().partialize ?? ((state) => state);
   const persisted = partialize(useWorkbenchStore.getState()) as Record<string, unknown>;
-  assert.deepEqual(persisted.collapsedSidebarSections, { pinned: false, workThreads: true, workspaces: true });
+  assert.deepEqual(persisted.collapsedSidebarSections, { pinned: false, workThreads: true, pending: true, workspaces: true });
 });
 
 

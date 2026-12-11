@@ -16,7 +16,7 @@ const thread = (id: string, type?: WorkThread["type"]): WorkThread => ({
 });
 
 test("missing, null and empty types read as Work without modifying legacy threads", () => {
-  const threads = [thread("missing"), thread("empty", ""), thread("null", null), thread("work", "work"), { ...thread("life", "life"), status: "archived" as const }];
+  const threads = [thread("missing"), thread("empty", ""), thread("null", null), thread("work", "work"), { ...thread("life", "life"), status: "finished" as const }];
   const before = structuredClone(threads);
   assert.deepEqual(threadsOfType(threads, "work").map(({ id }) => id), ["missing", "empty", "null", "work"]);
   assert.deepEqual(threadsOfType(threads, "life").map(({ id }) => id), ["life"]);
@@ -50,7 +50,7 @@ test("creation and type-change contracts allow only fixed Work and Life values",
   }
 });
 
-test("types persist through edits, archival, restoration and reload without altering thread content", async (t) => {
+test("types persist through edits, Finish, Reopen and reload without altering thread content", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "superthread-types-service-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const path = join(directory, "state.json");
@@ -68,9 +68,9 @@ test("types persist through edits, archival, restoration and reload without alte
     service.saveWorkThreadDocument({ id: legacy, content: "Autosaved" })
   ]);
   const saved = service.snapshot().workThreads[0]!;
-  await service.archiveWorkThread(life);
+  await service.finishWorkThread({ id: life, workspaceIds: [], forceWorkspaceIds: [] });
   await service.setWorkThreadType({ id: life, type: "work" });
-  await service.restoreWorkThread(life);
+  await service.reopenWorkThread(life);
   await service.renameWorkThread({ id: life, name: "Personal" });
   const loaded = await new JsonStore(path).load();
   assert.equal(loaded.workThreads[0]!.type, "life");

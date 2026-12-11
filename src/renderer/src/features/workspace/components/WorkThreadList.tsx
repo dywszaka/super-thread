@@ -1,20 +1,21 @@
-import { ArchiveRestore, FolderGit2, MessagesSquare, Plus, Search, X } from "lucide-react";
+import { WorkThreadContinueButton } from "./WorkThreadState";
+import { FolderGit2, MessagesSquare, Plus, Search, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { AppSnapshot, WorkThread, WorkThreadStatus, WorkThreadType } from "@/shared/domain";
 import { threadsOfType, workThreadType } from "@/shared/work-thread-type";
 import { useWorkbenchStore } from "../../../state/workbench-store";
-import { formatDocumentUpdate, workThreadArchivedDuration, workThreadDocumentUpdate } from "../selection";
+import { formatDocumentUpdate, workThreadDocumentUpdate } from "../selection";
 import { WorkThreadSearch, type SearchSegment } from "../work-thread-search";
 import { filterWorkThreads, workThreadTimeCutoff, type WorkThreadTimeUnit } from "../work-thread-filters";
 import { threadDocumentAutosave } from "../document-autosave";
 import { SidebarReopenButton } from "./Sidebar";
-import { WorkThreadAge } from "./WorkThreadAge";
+import { WorkThreadAge, WorkThreadPendingTime } from "./WorkThreadAge";
 import { WorkThreadDocument } from "./WorkThreadDocument";
 import { WorkThreadActions } from "./WorkThreadActions";
 
 const cleanError = (error: unknown): string => error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': /, "") : String(error);
-const statusOptions = [{ value: "all", label: "All" }, { value: "active", label: "Active" }, { value: "archived", label: "Archived" }] as const;
+const statusOptions = [{ value: "all", label: "All" }, { value: "active", label: "Active" }, { value: "pending", label: "Pending" }, { value: "finished", label: "Finished" }] as const;
 
 function HighlightedText({ segments }: { segments: readonly SearchSegment[] }): React.ReactNode {
   return segments.map((segment, index) => segment.highlight ? <mark key={index}>{segment.text}</mark> : segment.text);
@@ -41,7 +42,7 @@ function WorkThreadListContent({ snapshot, selectedType }: { snapshot: AppSnapsh
   const selectedProjectId = selectedProject?.id ?? "";
   const projects = useMemo(() => [...snapshot.projects].sort((a, b) => a.name.localeCompare(b.name) || a.code.localeCompare(b.code)), [snapshot.projects]);
   const results = useMemo(() => search.search(filterWorkThreads(snapshot.workThreads, snapshot.workspaces, selectedProjectId, workThreadTimeCutoff(timeUnit, timeCount, clock)), searchQuery), [search, snapshot.workThreads, snapshot.workspaces, selectedProjectId, timeUnit, timeCount, clock, searchQuery]);
-  const threads = results[status];
+  const threads = status === "pending" ? [...results.pending].sort((a, b) => (b.thread.lastPending?.startedAt ?? "").localeCompare(a.thread.lastPending?.startedAt ?? "")) : results[status];
   const hasFilters = Boolean(selectedProjectId) || timeCount > 0;
   const clearSearch = (): void => {
     setSearchInput("");
@@ -130,25 +131,6 @@ function WorkThreadListContent({ snapshot, selectedType }: { snapshot: AppSnapsh
     }
   }, [drawerPresent]);
 
-  const archive = async (id: string, name: string): Promise<void> => {
-    if (!confirm(`Archive “${name}”?\n\nIts workspaces will be hidden from active views. Running terminal sessions will continue.`)) return;
-    setBusyId(id);
-    try {
-      await window.desktop.archiveWorkThread(id);
-      toast.success(`${name} archived`);
-    } catch (error) { toast.error(cleanError(error)); }
-    finally { setBusyId(null); }
-  };
-
-  const restore = async (id: string, name: string): Promise<void> => {
-    setBusyId(id);
-    try {
-      await window.desktop.restoreWorkThread(id);
-      toast.success(`${name} restored`);
-    } catch (error) { toast.error(cleanError(error)); }
-    finally { setBusyId(null); }
-  };
-
   const remove = async (id: string, name: string): Promise<void> => {
     if (!confirm(`Permanently delete work thread “${name}”?\n\nIts document and all TODOs will also be deleted. This cannot be undone.`)) return;
     setBusyId(id);
@@ -179,7 +161,7 @@ function WorkThreadListContent({ snapshot, selectedType }: { snapshot: AppSnapsh
     <main className="work-thread-page">
       <header className="work-thread-page-header drag" inert={drawerPresent} aria-hidden={drawerPresent}>
         <SidebarReopenButton />
-        <div><h1>Work Threads · {selectedType === "work" ? "Work" : "Life"}</h1><p>Organize related workspaces without changing their runtime state.</p></div>
+        <div><h1>Work Threads · {selectedType === "work" ? "Work" : "Life"}</h1><p>Keep active work in focus and return to pending threads.</p></div>
         <button className="button primary no-drag" onClick={() => openDialog("workThread")}><Plus size={14} /> New Work Thread</button>
       </header>
       {drawerPresent && <button type="button" className="work-thread-document-backdrop no-drag" aria-label="Dismiss document drawer" tabIndex={-1} onClick={closeDocument} />}
@@ -218,11 +200,10 @@ function WorkThreadListContent({ snapshot, selectedType }: { snapshot: AppSnapsh
             <div className="work-thread-cards">
               {threads.length === 0 && (results.query || hasFilters
                 ? <div className="work-thread-list-empty" role="status"><Search size={28} /><h2>No matching work threads</h2><p>No {status === "all" ? "" : `${status} `}work threads match your {hasFilters ? "filters" : "search"}.</p><button className="button" onClick={hasFilters ? clearFilters : clearSearch}>{hasFilters ? "Clear filters" : "Clear search"}</button></div>
-                : <div className="work-thread-list-empty"><MessagesSquare size={28} /><h2>No {status === "all" ? "" : `${status} `}work threads</h2><p>{status === "archived" ? "Archived work threads will appear here." : "Create a work thread to group one or more workspaces."}</p></div>)}
+                : <div className="work-thread-list-empty"><MessagesSquare size={28} /><h2>No {status === "all" ? "" : `${status} `}work threads</h2><p>{status === "finished" ? "Finished work threads will appear here." : status === "pending" ? "Pending work threads wait here until you continue." : "Create a work thread to group one or more workspaces."}</p></div>)}
               {threads.map(({ thread, name, excerpt }) => {
                 const workspaces = snapshot.workspaces.filter((workspace) => workspace.workThreadId === thread.id);
                 const busy = busyId === thread.id;
-                const duration = workThreadArchivedDuration(thread);
                 return (
                   <article className={`work-thread-card ${drawerOpen && documentId === thread.id ? "document-is-open" : ""}`} key={thread.id} onClick={(event) => {
                     if (event.target instanceof Element && event.target.closest(".work-thread-card-main, .work-thread-card-actions")) return;
@@ -233,20 +214,20 @@ function WorkThreadListContent({ snapshot, selectedType }: { snapshot: AppSnapsh
                       <span>
                         <strong title={thread.name}><HighlightedText segments={name} /></strong>
                         <small className="work-thread-card-meta">
-                          {status === "all" && <span className="work-thread-status-badge">{thread.status === "active" ? "Active" : "Archived"}</span>}
+                          {status === "all" && <span className="work-thread-status-badge">{thread.status === "active" ? "Active" : thread.status === "pending" ? "Pending" : "Finished"}</span>}
                           <span><FolderGit2 size={12} /> {workspaces.length} {workspaces.length === 1 ? "workspace" : "workspaces"}</span>
                           <WorkThreadAge thread={thread} />
                           <span className="thread-last-update">Last update <time dateTime={workThreadDocumentUpdate(thread)} title={new Date(workThreadDocumentUpdate(thread)).toLocaleString()}>{formatDocumentUpdate(workThreadDocumentUpdate(thread))}</time></span>
-                          {duration && <span className="thread-duration" title={`Created ${formatDocumentUpdate(thread.createdAt)} · Archived ${formatDocumentUpdate(thread.archivedAt!)} · Elapsed 24-hour days`}>
-                            Duration <span>{duration}</span>
-                          </span>}
+                          {thread.status === "pending" && <WorkThreadPendingTime thread={thread} />}
+                          {thread.status === "finished" && thread.finishedAt && <span>Finished {formatDocumentUpdate(thread.finishedAt)}{thread.finishedAtEstimated ? " (estimated)" : ""}</span>}
                         </small>
+                        {thread.status === "pending" && thread.lastPending?.note && <span className="work-thread-search-excerpt">{thread.lastPending.note}</span>}
                         {excerpt && <span className="work-thread-search-excerpt"><HighlightedText segments={excerpt} /></span>}
                       </span>
                     </button>
                     <div className="work-thread-card-actions">
-                      {thread.status === "archived" && <button className="button" disabled={busy} onClick={() => void restore(thread.id, thread.name)}><ArchiveRestore size={14} /> Restore</button>}
-                      <WorkThreadActions name={thread.name} moveLabel={`Move to ${selectedType === "work" ? "Life" : "Work"}`} onMove={() => void move(thread)} archived={thread.status === "archived"} busy={busy} hasWorkspaces={workspaces.length > 0} onFinish={() => useWorkbenchStore.getState().openFinishWorkThread(thread.id)} onArchive={() => void archive(thread.id, thread.name)} onDelete={() => void remove(thread.id, thread.name)} />
+                      <WorkThreadContinueButton thread={thread} />
+                      <WorkThreadActions name={thread.name} moveLabel={`Move to ${selectedType === "work" ? "Life" : "Work"}`} onMove={() => void move(thread)} status={thread.status} busy={busy} hasWorkspaces={workspaces.length > 0} onFinish={() => useWorkbenchStore.getState().openFinishWorkThread(thread.id)} onPending={() => useWorkbenchStore.getState().openPendingWorkThread(thread.id)} onDelete={() => void remove(thread.id, thread.name)} />
                     </div>
                   </article>
                 );

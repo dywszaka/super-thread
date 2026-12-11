@@ -78,7 +78,7 @@ export function SettingsPage({ settings }: { settings: AppSettings }): React.Rea
                 <Field label="Stronger reminder (days)"><input type="number" aria-invalid={!strongReminderValid} min={Number(reminder) + 1 || 2} step={1} value={strongReminder} disabled={busy} onChange={(event) => setStrongReminder(event.target.value)} /></Field>
               </div>
               {!parsed.success && <p className="field-error" role="alert">Use positive whole days, with the stronger reminder after the first.</p>}
-              <p className="settings-hint">Time is counted from creation, including time spent archived. Only active work threads show reminders.</p>
+              <p className="settings-hint">Time accumulates while Active, including when the app is closed. Pending and Finished freeze the clock. Only Active threads show reminders.</p>
             </section>
             {error && <p className="field-error selectable" role="alert">Could not save settings: {error}. Your changes are kept here; try saving again.</p>}
           </form>}

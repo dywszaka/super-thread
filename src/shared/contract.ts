@@ -27,6 +27,7 @@ import type {
   CreateSessionInput,
   CreateSessionResult,
   CreateWorkThreadInput,
+  PendingWorkThreadInput,
   CreateWorkspaceInput,
   WorkspaceLinkInput,
   WorkspaceLinkCandidate,
@@ -106,10 +107,12 @@ export const channels = {
   setWorkspacePinned: "workspace:set-pinned",
   reorderWorkThreads: "work-thread:reorder",
   saveWorkThreadDocument: "work-thread:save-document",
-  archiveWorkThread: "work-thread:archive",
+  pendingWorkThread: "work-thread:pending",
+  continueWorkThread: "work-thread:continue",
+  updateWorkThreadPendingNote: "work-thread:pending-note",
   inspectWorkThreadFinish: "work-thread:finish-inspect",
   finishWorkThread: "work-thread:finish",
-  restoreWorkThread: "work-thread:restore",
+  reopenWorkThread: "work-thread:reopen",
   deleteWorkThread: "work-thread:delete",
   createWorkspace: "workspace:create",
   listWorkspaceLinkCandidates: "workspace:list-link-candidates",
@@ -235,6 +238,9 @@ export const browseDirectorySchema = z.object({
   deviceId: z.string().min(1),
   path: z.string().trim().optional()
 }).strict();
+
+export const MAX_WORK_THREAD_PENDING_NOTE_LENGTH = 5000;
+export const pendingWorkThreadSchema = z.object({ id: z.string().min(1), note: z.string().max(MAX_WORK_THREAD_PENDING_NOTE_LENGTH).default("") }).strict();
 
 export const createWorkThreadSchema = z.object({
   name: z.string().trim().min(1).max(80),
@@ -492,8 +498,10 @@ export interface DesktopBridge {
   reorderWorkThreads(input: ReorderWorkThreadsInput): Promise<void>;
   inspectWorkThreadFinish(id: string): Promise<WorkThreadFinishInspection>;
   finishWorkThread(input: FinishWorkThreadInput): Promise<void>;
-  archiveWorkThread(id: string): Promise<void>;
-  restoreWorkThread(id: string): Promise<void>;
+  pendingWorkThread(input: PendingWorkThreadInput): Promise<void>;
+  continueWorkThread(id: string): Promise<void>;
+  updateWorkThreadPendingNote(input: PendingWorkThreadInput): Promise<void>;
+  reopenWorkThread(id: string): Promise<void>;
   deleteWorkThread(id: string): Promise<void>;
   createWorkspace(input: CreateWorkspaceInput): Promise<string>;
   listWorkspaceLinkCandidates(input: WorkspaceLinkInput): Promise<WorkspaceLinkCandidate[]>;

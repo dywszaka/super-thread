@@ -1,11 +1,12 @@
-import { ArrowRightLeft, Archive, CircleCheck, MoreHorizontal, Trash2 } from "lucide-react";
+import { ArrowRightLeft, Pause, CircleCheck, MoreHorizontal, Trash2 } from "lucide-react";
+import type { WorkThreadStatus } from "@/shared/domain";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-export function WorkThreadActions({ name, archived, busy, hasWorkspaces, moveLabel, onMove, onArchive, onFinish, onDelete }: {
-  name: string; archived: boolean; busy: boolean; hasWorkspaces: boolean;
+export function WorkThreadActions({ name, status, busy, hasWorkspaces, moveLabel, onMove, onPending, onFinish, onDelete }: {
+  name: string; status: WorkThreadStatus; busy: boolean; hasWorkspaces: boolean;
   moveLabel: string; onMove(): void;
-  onFinish(): void; onArchive(): void; onDelete(): void;
+  onFinish(): void; onPending(): void; onDelete(): void;
 }): React.ReactNode {
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -52,8 +53,8 @@ export function WorkThreadActions({ name, archived, busy, hasWorkspaces, moveLab
       }
     }}>
       <button type="button" role="menuitem" onClick={() => { close(true); onMove(); }}><ArrowRightLeft size={14} /><span>{moveLabel}</span></button>
-      {!archived && <button type="button" role="menuitem" onClick={() => { close(true); onFinish(); }}><CircleCheck size={14} /><span>Finish…</span></button>}
-      {!archived && <button type="button" role="menuitem" onClick={() => { close(true); onArchive(); }}><Archive size={14} /><span>Archive</span></button>}
+      {status !== "finished" && <button type="button" role="menuitem" onClick={() => { close(true); onFinish(); }}><CircleCheck size={14} /><span>Finish…</span></button>}
+      {status === "active" && <button type="button" role="menuitem" onClick={() => { close(true); onPending(); }}><Pause size={14} /><span>Pending…</span></button>}
       <button type="button" role="menuitem" className="danger-button" disabled={hasWorkspaces} aria-describedby={hasWorkspaces ? `${id}-reason` : undefined} onClick={() => { close(true); onDelete(); }}><Trash2 size={14} /><span>Delete work thread</span></button>
       {hasWorkspaces && <p id={`${id}-reason`}>Remove every workspace before deleting this work thread.</p>}
     </div>, document.body)}

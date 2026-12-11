@@ -136,7 +136,7 @@ test("work thread creation protects its thread while running and resumes after a
   const input = { operationId: "integration", name: "Integrated", content: "Doc", workspaces: [{ entryId: "one", configuration: { projectId: "project", deviceId: "dev_local", name: "one", kind: "worktree" as const, baseBranch: "main" } }] };
   service.workThreadCreation.submit(input);
   const threadId = service.workThreadCreation.current()!.threadId!;
-  await assert.rejects(() => service.archiveWorkThread(threadId), /Wait for workspace creation/);
+  await assert.rejects(() => service.pendingWorkThread({ id: threadId }), /Wait for workspace creation/);
   await assert.rejects(() => service.inspectWorkThreadFinish(threadId), /Wait for workspace creation/);
   await assert.rejects(() => service.finishWorkThread({ id: threadId, workspaceIds: [], forceWorkspaceIds: [] }), /Wait for workspace creation/);
   await assert.rejects(() => service.deleteWorkThread(threadId), /Wait for workspace creation/);
@@ -290,7 +290,7 @@ test("WorkThread can be pinned and unpinned", async () => {
   assert.equal(service.snapshot().workThreads[0]?.pinned, false);
 });
 
-test("archiving and restoring a WorkThread preserves its workspaces and sessions", async () => {
+test("Pending and Continue for a WorkThread preserves its workspaces and sessions", async () => {
   const { service, store } = await setup();
   await service.createWorkThread({ name: "Runtime work" });
   const threadId = service.snapshot().workThreads[0]?.id;
@@ -304,17 +304,17 @@ test("archiving and restoring a WorkThread preserves its workspaces and sessions
     draft.sessions.push({ id: "session-1", workspaceId: "workspace-1", name: "Terminal 1", status: "running", shell: "/bin/zsh", pid: 123, createdAt: "now" });
   });
 
-  await service.archiveWorkThread(threadId);
-  const archived = service.snapshot();
-  assert.equal(archived.workThreads[0]?.status, "archived");
-  assert.equal(archived.workspaces[0]?.id, "workspace-1");
-  assert.equal(archived.sessions[0]?.id, "session-1");
-  assert.equal(archived.sessions[0]?.status, "running");
-  await assert.rejects(() => service.createWorkspace({ workThreadId: threadId, projectId: "project-1", deviceId: "dev_local", name: "new", kind: "worktree", baseBranch: "main" }), /archived/);
+  await service.pendingWorkThread({ id: threadId });
+  const pending = service.snapshot();
+  assert.equal(pending.workThreads[0]?.status, "pending");
+  assert.equal(pending.workspaces[0]?.id, "workspace-1");
+  assert.equal(pending.sessions[0]?.id, "session-1");
+  assert.equal(pending.sessions[0]?.status, "running");
+  await assert.rejects(() => service.createWorkspace({ workThreadId: threadId, projectId: "project-1", deviceId: "dev_local", name: "new", kind: "worktree", baseBranch: "main" }), /pending/);
 
-  await service.restoreWorkThread(threadId);
+  await service.continueWorkThread(threadId);
   assert.equal(service.snapshot().workThreads[0]?.status, "active");
-  assert.equal(service.snapshot().workThreads[0]?.archivedAt, undefined);
+  assert.equal(service.snapshot().workThreads[0]?.finishedAt, undefined);
 });
 
 test("a WorkThread must be empty before it can be deleted", async () => {
@@ -472,7 +472,7 @@ test("different threads share a main checkout with independent sessions and clea
   assert.equal(deleteCalled, false);
   assert.deepEqual(service.snapshot().workspaces.map((item) => item.id), [sharedId]);
   assert.deepEqual(service.snapshot().sessions.map((item) => item.id), [sharedSession.id]);
-  assert.equal(service.snapshot().workThreads.find((item) => item.id === owner!.id)!.status, "archived");
+  assert.equal(service.snapshot().workThreads.find((item) => item.id === owner!.id)!.status, "finished");
   assert.equal(service.snapshot().checkouts[0]?.path, "/tmp/demo");
 });
 
@@ -989,7 +989,7 @@ test("resuming an exited session restarts it in place", async () => {
   await assert.rejects(() => service.resumeSession("session-1"), /Only an exited or failed terminal session/);
 });
 
-test("work thread Markdown is isolated, persists across restart and survives archive/restore", async () => {
+test("work thread Markdown is isolated, persists across restart and survives Pending/Continue", async () => {
   const { service, store } = await setup();
   await service.createWorkThread({ name: "Document A" });
   await service.createWorkThread({ name: "Document B" });
@@ -997,8 +997,8 @@ test("work thread Markdown is isolated, persists across restart and survives arc
   assert.equal(a?.document, "");
   const content = "# 中文标题\n\n- [ ] TODO\n\n```ts\nconst x = 1;\n```\n  ";
   await service.saveWorkThreadDocument({ id: a!.id, content });
-  await service.archiveWorkThread(a!.id);
-  await service.restoreWorkThread(a!.id);
+  await service.pendingWorkThread({ id: a!.id });
+  await service.continueWorkThread(a!.id);
   const restarted = new WorkspaceService(store);
   await restarted.initialize();
   assert.equal(restarted.snapshot().workThreads.find((thread) => thread.id === a!.id)?.document, content);
@@ -1032,8 +1032,8 @@ test("sidebar reordering persists without changing document order or workspace o
     assert.deepEqual(rest, original.workThreads.find((item) => item.id === thread.id));
   }
   assert.deepEqual(service.snapshot().workspaces, original.workspaces);
-  await service.archiveWorkThread("thread-2");
-  await service.restoreWorkThread("thread-2");
+  await service.pendingWorkThread({ id: "thread-2" });
+  await service.continueWorkThread("thread-2");
   assert.deepEqual(order(), ["pinned", "thread-1", "thread-2", "thread-3"]);
   // Reload the same store from disk as an application restart would.
   await store.load();
@@ -1042,13 +1042,13 @@ test("sidebar reordering persists without changing document order or workspace o
   assert.equal(sortedWorkThreads(service.snapshot().workThreads).at(-1)?.name, "New");
 });
 
-test("sidebar reordering rejects missing, archived, and cross-pin targets without changing data", async () => {
+test("sidebar reordering rejects missing, finished, and cross-pin targets without changing data", async () => {
   const { service, store } = await setup();
   await store.update((draft) => {
     draft.workThreads = [
       { id: "a", name: "A", status: "active", pinned: false, createdAt: "1", updatedAt: "1" },
       { id: "b", name: "B", status: "active", pinned: true, createdAt: "2", updatedAt: "2" },
-      { id: "c", name: "C", status: "archived", pinned: false, createdAt: "3", updatedAt: "3" }
+      { id: "c", name: "C", status: "finished", pinned: false, createdAt: "3", updatedAt: "3" }
     ];
   });
   const before = service.snapshot();

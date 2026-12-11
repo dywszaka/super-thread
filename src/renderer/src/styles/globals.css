@@ -1792,8 +1792,8 @@ input, textarea, [contenteditable="true"], .selectable {
 .thread-status-filter.segmented {
   flex: none;
   display: grid;
-  grid-template-columns: 62px 80px 94px;
-  width: 246px;
+  grid-template-columns: 62px 80px 88px 88px;
+  width: 328px;
   max-width: 100%;
 }
 
@@ -2709,6 +2709,14 @@ input, textarea, [contenteditable="true"], .selectable {
 .finish-outcome-options label { display: flex; align-items: center; gap: 8px; min-height: var(--control-height); cursor: pointer; }
 .finish-outcome-options input { margin: 0; accent-color: var(--foreground); }
 .field textarea.finish-note { height: auto; min-height: 80px; max-height: 240px; padding: 10px; resize: vertical; }
+.thread-state-banner { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--border); background: var(--surface); font-size: var(--text-control); }
+.thread-state-banner > div:first-child { flex: 1 1 180px; min-width: 0; }
+.thread-state-banner strong { display: flex; align-items: center; gap: 6px; font-weight: 500; }
+.thread-state-banner p { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 100px; overflow: auto; }
+.thread-state-banner small { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; color: var(--muted-foreground); }
+.thread-state-actions, .thread-workspace-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.thread-workspace-links { flex-shrink: 0; padding: 8px 16px; max-height: 100px; overflow: auto; }
+
 .thread-completion { flex-shrink: 0; min-width: 0; padding: 8px 16px; border-bottom: 1px solid var(--border); font-size: var(--text-control); overflow-wrap: anywhere; }
 .thread-completion summary { cursor: pointer; }
 .thread-completion p { margin: 8px 0 0; max-height: 120px; overflow: auto; white-space: pre-wrap; line-height: 1.5; }

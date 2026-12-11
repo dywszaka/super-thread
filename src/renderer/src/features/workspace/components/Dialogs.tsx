@@ -1,3 +1,5 @@
+import { WorkThreadContinueButton } from "./WorkThreadState";
+import { PendingWorkThreadDialog } from "./PendingWorkThreadDialog";
 import { useOnboardingStore } from "../../../state/onboarding-store";
 import { OnboardingHint } from "./OnboardingHint";
 import { RemoteSshFields, useRemoteSshForm } from "./RemoteSshFields";
@@ -258,6 +260,8 @@ function NewWorkspaceDialog({ snapshot }: { snapshot: AppSnapshot }): ReactNode 
       closeDialog();
     } catch (error) { toast.error(message(error)); } finally { setBusy(false); }
   };
+  const requestedThread = snapshot.workThreads.find((thread) => thread.id === workspaceDialogThreadId);
+  if (requestedThread && requestedThread.status !== "active") return <Modal open title="Continue work thread" description="Continue or reopen this work thread before creating another workspace." onClose={closeDialog} footer={<><button type="button" className="button" onClick={closeDialog}>Go back</button><WorkThreadContinueButton thread={requestedThread} /></>}><p>{requestedThread.name} · {requestedThread.status === "pending" ? "Pending" : "Finished"}</p></Modal>;
   return <Modal open title="New workspace" description="Use a prepared project directory directly or create an isolated Git worktree." busy={busy} submitDisabled={!valid} submitLabel="Create Workspace" onClose={closeDialog} onSubmit={submit}>
     <OnboardingHint step={4}>继续为已保存的 Work Thread 创建工作区。Git worktree 隔离文件与分支；Project directory 直接使用项目目录。创建会初始化默认 Terminal。</OnboardingHint>
     {snapshot.projects.length === 0 ? <div className="empty-dialog"><GitBranch size={24} /><h3>Set up a project first</h3><p>Add or set up a project directory before creating a workspace.</p><button type="button" className="button primary" onClick={() => openDialog("project")}><Plus size={14} /> Add Project</button></div> : <>
@@ -278,5 +282,5 @@ export function WorkspaceDialogs({ snapshot }: { snapshot: AppSnapshot }): React
   const deleteWorkspaceId = useWorkbenchStore((state) => state.deleteWorkspaceId);
   const mergeRequestWorkspaceId = useWorkbenchStore((state) => state.mergeRequestWorkspaceId);
   const mergeRequestWorkspace = snapshot.workspaces.find((item) => item.id === mergeRequestWorkspaceId);
-  return <>{dialog === "mergeRequest" && mergeRequestWorkspace && <MergeRequestDialog key={mergeRequestWorkspace.id} snapshot={snapshot} workspace={mergeRequestWorkspace} />}{dialog === "deleteWorkspace" && <DeleteWorkspaceDialog key={deleteWorkspaceId} />}{dialog === "finishThread" && <FinishWorkThreadDialog snapshot={snapshot} />}<AddProjectDialog snapshot={snapshot} /><SetupProjectDialog snapshot={snapshot} /><AddDeviceDialog snapshot={snapshot} />{dialog === "workThread" && <NewWorkThreadDialog snapshot={snapshot} />}{dialog === "workspace" && <NewWorkspaceDialog snapshot={snapshot} />}</>;
+  return <>{dialog === "pendingThread" && <PendingWorkThreadDialog snapshot={snapshot} />}{dialog === "mergeRequest" && mergeRequestWorkspace && <MergeRequestDialog key={mergeRequestWorkspace.id} snapshot={snapshot} workspace={mergeRequestWorkspace} />}{dialog === "deleteWorkspace" && <DeleteWorkspaceDialog key={deleteWorkspaceId} />}{dialog === "finishThread" && <FinishWorkThreadDialog snapshot={snapshot} />}<AddProjectDialog snapshot={snapshot} /><SetupProjectDialog snapshot={snapshot} /><AddDeviceDialog snapshot={snapshot} />{dialog === "workThread" && <NewWorkThreadDialog snapshot={snapshot} />}{dialog === "workspace" && <NewWorkspaceDialog snapshot={snapshot} />}</>;
 }

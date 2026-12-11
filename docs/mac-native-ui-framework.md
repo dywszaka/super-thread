@@ -824,7 +824,7 @@ Features
 
 Codex 采集说明以普通 `codex` 同时记录与保留桌面共享为默认路径；空列表提示开启设备记录并打开新 Terminal。只有可选的显式 `--no-daemon` 模式需要 `/hooks` 信任提示，不能让用户以为共享模式必须关闭 daemon。
 
-Devices 的新增/编辑表单及设备卡片提供「启用 Codex 会话记录」原生 checkbox，使用完整 label、关联的说明、44px label 点击区域和现有 focus-visible / disabled 样式；卡片开关、简短状态与操作使用可换行的紧凑行，仅修改后显示显式 Save recording setting，正在保存时禁用重复操作。通用说明在 All devices 集中展示一次，新增/编辑表单各自提供，均使用默认收起的原生 details/summary，保留键盘展开、原生三角与 Codex `/hooks` 信任提示。设备卡片直接展示安装失败详情和重试按钮，关闭并保存后焦点返回记录开关。Codex 列表复用 WorkThread tablist，包含唯一会话数量，支持左右方向键及 Home/End；按项目分组，标题、ID、设备/Workspace、路径、时间均可换行及选择复制，窄 Doc 内只滚动 tablist 和记录正文，不撑宽窗口。全部交互保留 no-drag；浅深色、1320×840 与 880×560、新增/编辑 Device、首次空列表和归档记录均需检查。
+Devices 的新增/编辑表单及设备卡片提供「启用 Codex 会话记录」原生 checkbox，使用完整 label、关联的说明、44px label 点击区域和现有 focus-visible / disabled 样式；卡片开关、简短状态与操作使用可换行的紧凑行，仅修改后显示显式 Save recording setting，正在保存时禁用重复操作。通用说明在 All devices 集中展示一次，新增/编辑表单各自提供，均使用默认收起的原生 details/summary，保留键盘展开、原生三角与 Codex `/hooks` 信任提示。设备卡片直接展示安装失败详情和重试按钮，关闭并保存后焦点返回记录开关。Codex 列表复用 WorkThread tablist，包含唯一会话数量，支持左右方向键及 Home/End；按项目分组，标题、ID、设备/Workspace、路径、时间均可换行及选择复制，窄 Doc 内只滚动 tablist 和记录正文，不撑宽窗口。全部交互保留 no-drag；浅深色、1320×840 与 880×560、新增/编辑 Device、首次空列表和结束记录均需检查。
 
 侧栏顶部原应用图标位置改为 Work / Life 文字下拉：不显示应用图标，32px 高的透明触发器显示当前名称与小箭头，hover / 展开时使用语义选中背景；圆角浮层沿侧栏左右各留 12px，使用现有菜单的语义背景、弱边框与阴影，当前项显示勾选。保留 76px 交通灯安全区、独立侧栏收起按钮与显式 no-drag；184px 最窄侧栏中名称完整可见。浮层复用菜单遮挡检测以暂停原生 Browser / File Preview；menuitemradio / aria-checked 表达选中项，支持 Enter / Space、方向键、Home / End、Escape 恢复焦点、Tab 离开、点击外部及窗口失焦关闭。Work Threads 标题下不再显示分段切换。切换同步更新线程树、All work threads / All todos 与计数，空类型给出对应 Work / Life 提示。All 页面标题标明当前类型，侧栏收起后仍能辨认。创建向导 Type 使用原生 select，确认页展示类型；Move to Work / Life 复用侧栏菜单与列表 More 的样式及操作反馈。浅深色、最窄侧栏、键盘与创建草稿恢复需验证。
 
@@ -832,9 +832,9 @@ Devices 的新增/编辑表单及设备卡片提供「启用 Codex 会话记录�
 
 Workspace 删除/Finish 摘要和 WorkThread Changes 在起点信息之后显示 Repository commits（数量），使用原生 details/summary 展开 hash 与标题列表，保留原生键盘操作和指示三角。起点不明、历史改写及旧摘要未采集均使用文字说明，旧记录不误显示零提交；长标题在窄 Doc 内换行，复用语义 token 和 no-drag。列表文本作为 React 文本节点渲染，Markdown 导出转义仓库提供的标题。
 
-Workspace 删除使用 Modal 的固定头尾和正文滚动，风险确认、刷新、取消与执行态遵循 Finish 的规则。子模块摘要表在弹窗及 WorkThread Changes 页签中复用，路径、状态、起始/当前版本均可换行，详情通过原生 details/summary 展开文件与提交，使用语义正文/警告 token 和显式文本状态；复制/导出按钮允许换行。WorkThread 的 Document / Todos / Changes 使用同一 tablist，支持左右方向键和 Home/End；窄 Doc 中仅分段控件水平滚动，不能撑宽页面。Changes 独立滚动且在归档线程中可查看；Add summary to Doc 明确触发追加并切回 Document。所有按钮为 no-drag；打开弹窗继续隐藏 Browser/预览原生 pane。需检查浅深色、1320×840/880×560、窄 Doc、长路径/列表、取消、失败重试、成功结果、Doc 草稿追加与原生 Markdown 保存。
+Workspace 删除使用 Modal 的固定头尾和正文滚动，风险确认、刷新、取消与执行态遵循 Finish 的规则。子模块摘要表在弹窗及 WorkThread Changes 页签中复用，路径、状态、起始/当前版本均可换行，详情通过原生 details/summary 展开文件与提交，使用语义正文/警告 token 和显式文本状态；复制/导出按钮允许换行。WorkThread 的 Document / Todos / Changes 使用同一 tablist，支持左右方向键和 Home/End；窄 Doc 中仅分段控件水平滚动，不能撑宽页面。Changes 独立滚动且在结束线程中可查看；Add summary to Doc 明确触发追加并切回 Document。所有按钮为 no-drag；打开弹窗继续隐藏 Browser/预览原生 pane。需检查浅深色、1320×840/880×560、窄 Doc、长路径/列表、取消、失败重试、成功结果、Doc 草稿追加与原生 Markdown 保存。
 
-Work Threads 文档抽屉采用内容区内的绝对定位覆盖层：右侧对齐，宽度为 Work Threads 内容区的 2/3，高度填满标题栏以下的内容区；所有窗口宽度均不改变底层列表的宽度、位置或排版。页面内遮罩覆盖列表及标题栏，使用 --overlay-background，文档使用 --shadow 表达上层；点击遮罩（含底层标题栏）收起抽屉且不透传动作；遮罩 cursor 为 default，使用显式 :active 覆盖全局 button:active 的填充，按下期间保持 --overlay-background，避免闪白。底层标题与列表在覆盖期间保持挂载、inert 且 aria-hidden，抽屉通过关闭按钮或 Escape 收起后恢复滚动与打开条目的焦点；窗口 resize 复用同一个编辑器。列表卡片采用72px最小高度及稳定的名称/动作两列，More 菜单通过 portal 渲染并复用 `.work-thread-context-menu`，支持键盘导航、关闭与焦点恢复。点击记录正文或留白打开 Doc，正文保留可聚焦按钮及 Enter / Space 行为；列表不显示 Terminal 或重复的 Doc 按钮。Restore 与 More 独立响应，不打开文档，归档/删除置于菜单，已有约束及确认保留。
+Work Threads 文档抽屉采用内容区内的绝对定位覆盖层：右侧对齐，宽度为 Work Threads 内容区的 2/3，高度填满标题栏以下的内容区；所有窗口宽度均不改变底层列表的宽度、位置或排版。页面内遮罩覆盖列表及标题栏，使用 --overlay-background，文档使用 --shadow 表达上层；点击遮罩（含底层标题栏）收起抽屉且不透传动作；遮罩 cursor 为 default，使用显式 :active 覆盖全局 button:active 的填充，按下期间保持 --overlay-background，避免闪白。底层标题与列表在覆盖期间保持挂载、inert 且 aria-hidden，抽屉通过关闭按钮或 Escape 收起后恢复滚动与打开条目的焦点；窗口 resize 复用同一个编辑器。列表卡片采用72px最小高度及稳定的名称/动作两列，More 菜单通过 portal 渲染并复用 `.work-thread-context-menu`，支持键盘导航、关闭与焦点恢复。点击记录正文或留白打开 Doc，正文保留可聚焦按钮及 Enter / Space 行为；列表不显示 Terminal 或重复的 Doc 按钮。Continue / Reopen 与 More 独立响应，不打开文档，结束/删除置于菜单，已有约束及确认保留。
 
 Work Threads 筛选工具栏采用紧凑搜索框（最大 280px）、固定 246px 总宽的状态切换（分段为 62/80/94px，计数预留 2 位数字并使用 tabular-nums，更长数量省略但保留完整 tooltip 与可访问名称）、固定 200px 的项目下拉与时间组合；足够宽时共用一行。项目和时间不显示前置标签，保留可访问名称和完整项目名称/code 的悬停提示。时间组合为 0–12 下拉及「周｜月」按钮，非零时单位选中态采用 primary 实心背景、primary-foreground 反色文字，不显示勾选图标；0 时整组灰显，选中态使用 control-disabled-foreground 背景和 control-disabled-background 文字，控件仍可交互；非零时按所选单位启用筛选。窄窗口允许搜索/状态换行，项目与时间保持同一行，项目名称省略以避免溢出。清空图标始终占据固定空间，无筛选时 visibility:hidden 并禁用，避免项目下拉或时间控件位移；保持焦点环、34px 控件高度和 no-drag。
 
@@ -871,8 +871,11 @@ Work Thread 创建采用三步向导，复用 Modal 固定头尾与正文滚动�
 
 Work Thread 的 Finish 使用 Modal 确认，侧栏菜单、列表 More 与 active Doc 标题栏均可进入。正文逐项显示目录保留/删除后果、设备/项目、终端数量及风险，风险须通过文字清单和单项 force checkbox 表达；失败检查阻止提交。复用现有语义 token、no-drag、固定头尾和正文滚动布局。提交前可取消或刷新检查；运行中禁用关闭/重复提交；失败后刷新剩余项并清空 force 确认。需检查浅深色、880×560、多 Workspace 长列表、Doc 窄标题栏及取消不改变数据。
 
-Finish 正文开头使用原生 radio 与 fieldset/legend 选择 Completed（默认）/ Cancelled，随后为带可见 label 的可选多行 Note。关闭弹窗按钮使用 Go back，与取消结果区分；选择取消仍执行清理和归档。提交期间禁用字段；刷新及失败重试保留输入。Doc 顶部通过 details/summary 查看最近 Finish 记录，说明保留换行、长词换行并限制滚动高度，避免挤出正文；恢复后显示 Last finish。
+Finish 正文开头使用原生 radio 与 fieldset/legend 选择 Completed（默认）/ Cancelled，随后为带可见 label 的可选多行 Note。关闭弹窗按钮使用 Go back，与取消结果区分；选择取消仍执行清理和结束。提交期间禁用字段；刷新及失败重试保留输入。Doc 顶部通过 details/summary 查看最近 Finish 记录，说明保留换行、长词换行并限制滚动高度，避免挤出正文；恢复后显示 Last finish。
 
 Pinned 复用现有侧栏 section、线程树与两行 Workspace 行，位于滚动区域最上方。线程使用 MessagesSquare、置顶独立 Workspace 使用 Layers3，图标不被通用 Pin 替代；可访问名称同时标明 Work thread / Workspace。两类条目从原区域移动到 Pinned，DOM 顺序与显示顺序一致；保留语义选中态、名称省略、设备/项目上下文和 no-drag。空态说明右键置顶，区域可通过键盘折叠；右键菜单提供取消置顶。
 
 远程设备新增/编辑复用同一 SSH 认证表单。默认 SSH config / Agent 允许 User、Port 留空并明确提示继承本机配置；Password 与 Private key 显示必填 User，后者通过主进程原生文件选择器从本机选择私钥。密码及 passphrase 使用带可访问显示/隐藏按钮的 password 输入、current-password 自动填充语义，保留粘贴；切换认证方式及关闭表单清空秘密。编辑未变目标时，空密码表示保留，修改目标后必填新密码。认证 selector 在有限弹窗空间内使用原生 select，字段与按钮继续使用语义 token 和 no-drag；正文滚动，固定头尾不受新增字段影响。
+
+
+WorkThread 生命周期使用 Active / Pending / Finished，移除 Archive。侧栏 Work Threads 后的 Pending 分组默认折叠并显示数量；条目使用暂停图标，保留省略、选中态、键盘操作和 no-drag，置顶线程不重复显示。列表四态筛选固定 328px，窄布局允许工具栏换行但保持项目与时间组合。Pending 弹窗复用现有 Radix Modal 的焦点管理、Escape／遮罩关闭及提交禁用机制；阻塞说明提供显式 label/textarea 关联、说明关联和可访问错误，不使用 placeholder 代替标签。Doc／Workspace 状态条使用中性语义 token、文字与暂停图标、Continue / Edit note，可换行且长说明有独立高度限制。保持原终端与文档挂载；状态条不遮挡编辑、关闭和保存。Finished 显示 Reopen，Pending 保留 Finish。检查系统浅深色、1320×840 与 880×560、184px 侧栏、窄 Doc、取消／失败／重启及真实 PTY 持续运行。

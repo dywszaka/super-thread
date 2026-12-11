@@ -286,7 +286,7 @@ test("deduplication and first prompt labels use terminal membership rather than 
   assert.equal(store.snapshot().workThreads[1]!.codexSessions![0]!.codexSessionId, "other-thread");
   await store.update((draft) => {
     draft.sessions = []; draft.workspaces = []; draft.projects = []; draft.devices = [];
-    draft.workThreads[0]!.status = "archived";
+    draft.workThreads[0]!.status = "finished";
   });
   const reloaded = await new JsonStore(path).load();
   assert.deepEqual(reloaded.workThreads[0]!.codexSessions, records);
@@ -313,7 +313,7 @@ test("live Codex attachments follow the current invocation and terminal, indepen
   await service.recordCodexSession({ ...start, id: start.runId!, event: "LaunchEnd", cwd: "" });
   assert.deepEqual(service.snapshot().runningCodexSessions?.map((item) => item.codexSessionId).sort(), ["conversation-1", "new-launch"]);
   assert.equal(store.snapshot().workThreads[0]?.codexSessions?.length, 3, "Exit metadata must not create history");
-  await store.update((draft) => { draft.workThreads[0]!.status = "archived"; });
+  await store.update((draft) => { draft.workThreads[0]!.status = "finished"; });
   assert.equal(service.snapshot().runningCodexSessions?.length, 2, "Archiving leaves the running terminal alive");
   live.delete("terminal-a");
   terminals.emit("exit", { sessionId: "terminal-a", exitCode: 0 });
