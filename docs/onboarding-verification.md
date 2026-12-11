@@ -23,3 +23,9 @@
 - 原生 Browser：打开实际网页后进入 Settings，再打开引导；确认真实 WebContentsView 从可见变为隐藏，没有覆盖引导内容。
 
 代表性截图和结构化检查结果保存在本次 Codex 会话的 `onboarding` 可视化目录，未加入仓库。
+
+## Device 表单与状态反馈修复
+
+同日补充验证：Name 单侧报错、Host 单侧报错以及 SSH User / Port 帮助文字长短不同时，同排输入框顶部保持一致。覆盖 1320×840 / 880×560、系统 light / dark、键盘焦点、no-drag 与固定底部操作。
+
+使用独立 Electron 数据和临时环回 SSH 服务验证 Save & Connect：原 Unknown 设备成功连接后显示 Online；改为不可连接端口后显示 Offline 和失败提示，配置仍保存；修正端口后重新显示 Online。`npm test` 431 项通过，`npm run build` 通过。截图与测量结果保存在本次会话的 `device-feedback` 可视化目录。

@@ -38,7 +38,7 @@ export function RemoteSshFields({ form, host, disabled }: { form: ReturnType<typ
   };
   return <>
     <Field label="Authentication" hint="SSH config uses this Mac’s ~/.ssh/config and SSH Agent."><select name="sshAuthentication" value={form.auth} disabled={disabled} onChange={(event) => { form.setAuth(event.target.value as typeof form.auth); form.clearSecrets(); setShowSecret(false); }}><option value="ssh-config">SSH config / Agent</option><option value="password">Password</option><option value="private-key">Private key</option></select></Field>
-    <div className="form-grid two ssh-connection-fields">
+    <div className="form-grid two">
       <Field label={form.auth === "ssh-config" ? "SSH user (optional)" : "SSH user (required)"} hint={form.auth === "ssh-config" ? "Leave empty to use your SSH configuration." : undefined}><input name="sshUser" autoComplete="username" autoCorrect="off" autoCapitalize="none" spellCheck={false} value={form.user} onChange={(event) => form.setUser(event.target.value)} required={form.auth !== "ssh-config"} maxLength={80} disabled={disabled} /></Field>
       <Field label="Port (optional)" hint="Leave empty to use SSH config, or default to 22."><input name="sshPort" type="number" value={form.port} onChange={(event) => form.setPort(event.target.value)} min="1" max="65535" placeholder="From SSH config" disabled={disabled} /></Field>
     </div>

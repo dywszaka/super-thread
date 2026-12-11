@@ -161,16 +161,21 @@ function EditDeviceDialog({ device, connection, snapshot, runtimes, onClose }: {
     setBusy(true);
     try {
       await window.desktop.updateDevice({ id: device.id, name, host, ...ssh.input, tunnels, codexRecordingEnabled });
+      const checked = await window.desktop.pingDevices();
       await client.invalidateQueries({ queryKey: ["snapshot"] });
       await client.invalidateQueries({ queryKey: ["tunnel-statuses"] });
-      toast.success(`${name.trim()} saved. Tunnels connect automatically.`);
+      if (checked.devices.find((item) => item.id === device.id)?.status === "online") {
+        toast.success(`${name.trim()} connected. Settings saved.`);
+      } else {
+        toast.warning(`${name.trim()} saved, but SSH connection failed. Check the host and authentication settings.`);
+      }
       onClose();
     } catch (error) { toast.error(cleanError(error)); }
     finally { setBusy(false); }
   };
 
   return (
-    <Modal open title="Edit remote device" description="Save changes to apply tunnels immediately. Check connections only checks SSH reachability." busy={busy} submitDisabled={conflicts.length > 0 || !ssh.valid(host)} submitLabel="Save & Connect" onClose={onClose} onSubmit={submit}>
+    <Modal open title="Edit remote device" description="Save changes, apply tunnels, and check SSH connectivity. The device status updates after the check." busy={busy} submitDisabled={conflicts.length > 0 || !ssh.valid(host)} submitLabel="Save & Connect" onClose={onClose} onSubmit={submit}>
       <div className="form-grid two"><Field label="Name"><input value={name} onChange={(event) => setName(event.target.value)} required maxLength={80} /></Field><Field label="Host"><input value={host} onChange={(event) => setHost(event.target.value)} required /></Field></div>
       <RemoteSshFields form={ssh} host={host} disabled={busy} />
       <SshTunnelFields value={tunnels} onChange={setTunnels} connection={draft} connections={snapshot.connections} devices={snapshot.devices} saved={destinationChanged ? [] : connection.config.tunnels} runtimes={runtimes} />

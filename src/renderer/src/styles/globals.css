@@ -2651,6 +2651,7 @@ input, textarea, [contenteditable="true"], .selectable {
 
 .form-grid {
   display: grid;
+  align-items: start;
   gap: var(--space-4);
   min-width: 0;
 }
@@ -2658,8 +2659,6 @@ input, textarea, [contenteditable="true"], .selectable {
 .form-grid.two {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
-
-.ssh-connection-fields { align-items: start; }
 
 .workspace-configuration {
   border: 0;
