@@ -7,7 +7,7 @@ import type { ManagedSessionKind, Workspace, WorkThreadType } from "@/shared/dom
 
 type SidebarSection = "pinned" | "workThreads" | "workspaces";
 
-type DialogName = "mergeRequest" | "deleteWorkspace" | "finishThread" | "settings" | "project" | "setupProject" | "device" | "workThread" | "workspace" | null;
+type DialogName = "mergeRequest" | "deleteWorkspace" | "finishThread" | "project" | "setupProject" | "device" | "workThread" | "workspace" | null;
 
 const memoryStorage: StateStorage = {
   getItem: () => null,
@@ -18,6 +18,9 @@ const memoryStorage: StateStorage = {
 export interface WorkThreadCreationDraft extends WorkThreadCreationInput { step: 0 | 1 | 2; }
 
 interface WorkbenchState {
+  settingsOpen: boolean;
+  showSettings(): void;
+  closeSettings(): void;
   mergeRequestWorkspaceId: string | null;
   mergeRequestDrafts: Record<string, { title: string; description: string }>;
   openMergeRequest(workspaceId: string): void;
@@ -81,6 +84,9 @@ interface WorkbenchState {
 
 export const useWorkbenchStore = create<WorkbenchState>()(
   persist((set, get) => ({
+    settingsOpen: false,
+    showSettings: () => { useOnboardingStore.getState().setDialog(null); set({ settingsOpen: true, dialog: null }); },
+    closeSettings: () => set({ settingsOpen: false }),
     mergeRequestWorkspaceId: null,
     mergeRequestDrafts: {},
     openMergeRequest: (mergeRequestWorkspaceId) => set({ dialog: "mergeRequest", mergeRequestWorkspaceId }),
@@ -127,7 +133,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(
     openDeleteWorkspace: (deleteWorkspaceId) => set({ dialog: "deleteWorkspace", deleteWorkspaceId }),
     openFinishWorkThread: (finishThreadId) => set({ dialog: "finishThread", finishThreadId }),
     workspaceDialogThreadId: null,
-    showOnboarding: () => { useOnboardingStore.getState().setDialog(null); set({ scope: { type: "onboarding" }, activeWorkspaceId: null, focusMode: false, dialog: null }); },
+    showOnboarding: () => { useOnboardingStore.getState().setDialog(null); set({ scope: { type: "onboarding" }, activeWorkspaceId: null, focusMode: false, dialog: null, settingsOpen: false }); },
     showAllWorkspaces: () => set({ scope: { type: "all-workspaces" }, projectFilter: null, workThreadFilter: null, activeWorkspaceId: null }),
     showAllProjects: () => set({ scope: { type: "all-projects" }, projectFilter: null, workThreadFilter: null, activeWorkspaceId: null }),
     showAllWorkThreads: () => set({ scope: { type: "all-work-threads" }, projectFilter: null, workThreadFilter: null, activeWorkspaceId: null }),

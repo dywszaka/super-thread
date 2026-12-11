@@ -3,7 +3,8 @@ import { useOnboarding } from "./use-onboarding";
 import { useWorkThreadCreationLifecycle } from "./use-work-thread-creation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Box, Focus, FolderGit2, Plus, Server } from "lucide-react";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { SettingsPage } from "./components/SettingsPage";
 import type { Workspace } from "@/shared/domain";
 import { workThreadType } from "@/shared/work-thread-type";
 import { useWorkbenchStore } from "../../state/workbench-store";
@@ -44,7 +45,7 @@ export function WorkspaceApp(): React.ReactNode {
   const hasSnapshot = Boolean(snapshot);
   const showingOverview = scope.type === "all-workspaces" && !selected;
   const showingWorkspace = scope.type !== "onboarding" && !showingOverview && !documentThread && scope.type !== "all-projects" && scope.type !== "all-work-threads" && scope.type !== "all-devices" && scope.type !== "all-todos";
-  const showingTerminal = showingWorkspace && active?.status === "ready";
+  const showingTerminal = !store.settingsOpen && showingWorkspace && active?.status === "ready";
   const focusMode = store.focusMode && showingTerminal;
 
   useEffect(() => {
@@ -58,8 +59,8 @@ export function WorkspaceApp(): React.ReactNode {
     if (!active && store.activeWorkspaceId) store.setActiveWorkspace(null);
   }, [active?.id, store.scope.type, documentThread?.id, showingOverview, hasSnapshot, store.activeWorkspaceId]);
   useEffect(() => {
-    if (!showingTerminal && store.focusMode) store.exitFocusMode();
-  }, [showingTerminal, store.focusMode]);
+    if (!store.settingsOpen && !showingTerminal && store.focusMode) store.exitFocusMode();
+  }, [showingTerminal, store.focusMode, store.settingsOpen]);
   useEffect(() => window.desktop.onBrowserCreated((tab) => {
     void client.invalidateQueries({ queryKey: ["snapshot"] }).then(() => {
       store.setActiveWorkspace(tab.workspaceId);
@@ -75,7 +76,8 @@ export function WorkspaceApp(): React.ReactNode {
   useEffect(() => window.desktop.setFocusMode(focusMode), [focusMode]);
   useEffect(() => window.desktop.onMenuAction((action) => {
     if (useWorkbenchStore.getState().dialog) return;
-    if (action === "settings") store.openDialog("settings");
+    if (action === "settings") { store.showSettings(); return; }
+    if (useWorkbenchStore.getState().settingsOpen) return;
     if (action === "new-work-thread") store.openDialog("workThread");
     if (action === "new-workspace") {
       const { scope, openWorkspaceDialog } = useWorkbenchStore.getState();
@@ -86,6 +88,17 @@ export function WorkspaceApp(): React.ReactNode {
     if (action === "new-terminal" && showingTerminal && active) store.requestSessionCreate(active.id, "shell");
   }), [active?.id, showingTerminal]);
 
+  const returnFocus = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!store.settingsOpen) return;
+    return () => {
+      requestAnimationFrame(() => {
+        const target = returnFocus.current?.isConnected ? returnFocus.current : document.querySelector<HTMLElement>("[data-settings-entry]");
+        target?.focus();
+      });
+    };
+  }, [store.settingsOpen]);
+
   if (error) throw error;
   if (isLoading || !snapshot) return <div className="boot-screen drag"><div className="boot-logo"><Box size={22} /><span /></div></div>;
   const scopeTitle = scope.type === "project"
@@ -94,7 +107,9 @@ export function WorkspaceApp(): React.ReactNode {
       ? snapshot.workThreads.find((item) => item.id === scope.id)?.name
       : "All workspaces";
   return (
-    <WorkThreadAgeProvider settings={snapshot.settings}><div className={`app-frame ${store.sidebarCollapsed ? "sidebar-is-collapsed" : ""} ${focusMode ? "focus-mode" : ""}`}>
+    <WorkThreadAgeProvider settings={snapshot.settings}>
+      {store.settingsOpen && <SettingsPage settings={snapshot.settings} />}
+      <div hidden={store.settingsOpen} inert={store.settingsOpen} onFocusCapture={(event) => { returnFocus.current = event.target; }} className={`app-frame ${store.sidebarCollapsed ? "sidebar-is-collapsed" : ""} ${focusMode ? "focus-mode" : ""}`}>
       {!focusMode && <Sidebar snapshot={snapshot} />}
       <div className="workbench">
         {focusMode ? <FocusTitlebar /> : store.scope.type === "onboarding" ? <OnboardingGuide snapshot={snapshot} /> : store.scope.type === "all-todos" ? <AllTodos snapshot={snapshot} /> : store.scope.type === "all-projects" ? <ProjectList snapshot={snapshot} /> : store.scope.type === "all-work-threads" ? <WorkThreadList snapshot={snapshot} /> : store.scope.type === "all-devices" ? <DeviceList snapshot={snapshot} /> : showingOverview ? <WorkspaceList snapshot={snapshot} /> : documentThread ? <WorkThreadDocument key={documentThread.id} thread={documentThread} snapshot={snapshot} /> : <>

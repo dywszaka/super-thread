@@ -2,6 +2,40 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { useWorkbenchStore } from "../src/renderer/src/state/workbench-store";
 
+test("Settings is a temporary page that preserves workbench and terminal navigation", () => {
+  const store = useWorkbenchStore.getState();
+  store.openWorkspace({ id: "settings-workspace", workThreadId: "settings-thread" });
+  store.setActiveSession("settings-workspace", "settings-session");
+  store.setSidebarCollapsed(true);
+  store.enterFocusMode();
+  const before = useWorkbenchStore.getState();
+  store.showSettings();
+  store.showSettings();
+  assert.equal(useWorkbenchStore.getState().settingsOpen, true);
+  assert.equal(useWorkbenchStore.getState().dialog, null);
+  const persisted = useWorkbenchStore.persist.getOptions().partialize!(useWorkbenchStore.getState()) as Record<string, unknown>;
+  assert.equal("settingsOpen" in persisted, false);
+  store.closeSettings();
+  const after = useWorkbenchStore.getState();
+  assert.equal(after.settingsOpen, false);
+  assert.deepEqual(after.scope, before.scope);
+  assert.equal(after.activeWorkspaceId, before.activeWorkspaceId);
+  assert.deepEqual(after.activeSessionIds, before.activeSessionIds);
+  assert.equal(after.sidebarCollapsed, true);
+  assert.equal(after.focusMode, true);
+  store.setSidebarCollapsed(false);
+  store.exitFocusMode();
+});
+
+test("opening onboarding from Settings leaves the settings page", () => {
+  const store = useWorkbenchStore.getState();
+  store.showSettings();
+  store.showOnboarding();
+  assert.equal(useWorkbenchStore.getState().settingsOpen, false);
+  assert.deepEqual(useWorkbenchStore.getState().scope, { type: "onboarding" });
+  store.showAllWorkspaces();
+});
+
 test("creation draft survives closing, navigation and reopening without entering persisted preferences", () => {
   const store = useWorkbenchStore.getState();
   const draft = { operationId: "draft", name: "Feature", content: "Edited template", workspaces: [{ entryId: "one", configuration: { projectId: "project", deviceId: "device", name: "one", kind: "main" as const } }], step: 1 as const };

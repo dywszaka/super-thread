@@ -53,7 +53,8 @@ export function Sidebar({ snapshot }: { snapshot: AppSnapshot }): React.ReactNod
     toggleThreadExpanded,
     toggleSidebarSection,
     openWorkspaceDialog,
-    openDialog
+    openDialog,
+    showSettings
   } = useWorkbenchStore();
   const onboarding = useOnboardingStore((state) => state.progress);
   const showOnboarding = useWorkbenchStore((state) => state.showOnboarding);
@@ -336,7 +337,7 @@ export function Sidebar({ snapshot }: { snapshot: AppSnapshot }): React.ReactNod
         </div>
       </nav>
       </>}
-      <div className="sidebar-footer no-drag">{onboarding?.status === "active" && <button type="button" className={`scope-row ${scope.type === "onboarding" ? "selected" : ""}`} aria-current={scope.type === "onboarding" ? "page" : undefined} onClick={showOnboarding}><span><CircleCheck size={15} /><em>继续入门</em></span></button>}<button className="scope-row" onClick={() => openDialog("settings")}><span><Settings size={15} /><em>Settings</em></span></button></div>
+      <div className="sidebar-footer no-drag">{onboarding?.status === "active" && <button type="button" className={`scope-row ${scope.type === "onboarding" ? "selected" : ""}`} aria-current={scope.type === "onboarding" ? "page" : undefined} onClick={showOnboarding}><span><CircleCheck size={15} /><em>继续入门</em></span></button>}<button className="scope-row" data-settings-entry onClick={showSettings}><span><Settings size={15} /><em>Settings</em></span></button></div>
       {threadMenu && <div
         ref={threadMenuRef}
         className="work-thread-context-menu no-drag"

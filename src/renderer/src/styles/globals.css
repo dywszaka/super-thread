@@ -177,6 +177,10 @@ input, textarea, [contenteditable="true"], .selectable {
   background: var(--background);
 }
 
+.app-frame[hidden] {
+  display: none;
+}
+
 .sidebar {
   position: relative;
   width: 240px;
@@ -2808,7 +2812,8 @@ input, textarea, [contenteditable="true"], .selectable {
 .hosting-provider { border: 1px solid var(--border); border-radius: var(--radius-control); padding: var(--space-3); display: flex; gap: var(--space-4); flex-wrap: wrap; }
 .hosting-provider label { display: flex; align-items: center; gap: var(--space-2); }
 .hosting-provider input { width: auto; min-height: auto; accent-color: var(--foreground); }
-.hosting-settings { border-top: 1px solid var(--border); padding-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+.hosting-settings { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); }
+.hosting-settings > .hosting-connection { align-self: stretch; }
 .hosting-connection { border: 1px solid var(--border); border-radius: var(--radius-control); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); overflow-wrap: anywhere; }
 .hosting-connection small { color: var(--muted-foreground); }
 .hosting-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
@@ -2827,6 +2832,115 @@ input, textarea, [contenteditable="true"], .selectable {
   margin: 0;
   color: var(--muted-foreground);
   font-size: var(--text-xs);
+}
+
+.settings-page {
+  display: grid;
+  grid-template-columns: clamp(184px, 20vw, 240px) minmax(0, 1fr);
+  block-size: 100%;
+  background: var(--background);
+}
+
+.settings-sidebar {
+  min-block-size: 0;
+  background: var(--sidebar);
+  border-inline-end: 1px solid var(--border);
+  overflow: auto;
+}
+
+.settings-window-titlebar, .settings-titlebar {
+  block-size: 56px;
+  flex: none;
+}
+
+.settings-sidebar h1 {
+  margin: 16px 24px 20px;
+  font-size: var(--text-title);
+}
+
+.settings-navigation {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 0 var(--space-3) var(--space-4);
+}
+
+.settings-navigation button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: 38px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  text-align: start;
+  font-size: var(--text-control);
+}
+
+.settings-navigation svg { flex: none; }
+.settings-navigation span { flex: 1; }
+.settings-navigation button:hover:not(:disabled), .settings-navigation [aria-current="page"] { background: var(--accent); }
+
+.settings-main {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.settings-titlebar {
+  display: flex;
+  align-items: center;
+  padding-inline: 28px;
+  border-block-end: 1px solid var(--border);
+}
+
+.settings-titlebar .button { background: transparent; border-color: transparent; }
+.settings-titlebar .button:hover:not(:disabled) { background: var(--accent); }
+
+.settings-scroll {
+  flex: 1;
+  min-block-size: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+
+.settings-content {
+  max-inline-size: 840px;
+  margin-inline: auto;
+  padding: 28px;
+  overflow-wrap: anywhere;
+}
+
+.settings-section-heading { margin-block-end: 28px; }
+.settings-section-heading h2 { margin: 0 0 8px; font-size: var(--text-title); }
+.settings-section-heading h2:focus { outline: none; }
+.settings-section-heading p { margin: 0; color: var(--muted-foreground); font-size: var(--text-control); }
+.settings-form { display: flex; flex-direction: column; gap: 28px; }
+.settings-group { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); min-inline-size: 0; }
+.settings-group + .settings-group { border-block-start: 1px solid var(--border); padding-block-start: 24px; }
+.settings-group h3, .hosting-settings h3 { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--text-subtitle); }
+.settings-group > .field, .settings-group > .form-grid { align-self: stretch; }
+.settings-form .field-error { margin: 0; color: var(--danger); font-size: var(--text-control); }
+
+.settings-footer, .settings-save-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.settings-footer {
+  flex: none;
+  justify-content: space-between;
+  padding: 16px 28px;
+  border-block-start: 1px solid var(--border);
+}
+
+@media (forced-colors: active) {
+  .settings-navigation [aria-current="page"] { outline: 1px solid Highlight; }
 }
 
 .thread-age-display {
