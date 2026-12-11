@@ -62,6 +62,7 @@ const bridge: DesktopBridge = {
   finishDocumentClose: () => ipcRenderer.send(channels.finishDocumentClose),
   snapshot: () => ipcRenderer.invoke(channels.snapshot),
   selectDirectory: () => ipcRenderer.invoke(channels.selectDirectory),
+  selectPrivateKey: () => ipcRenderer.invoke(channels.selectPrivateKey),
   browseDirectory: (input) => ipcRenderer.invoke(channels.browseDirectory, input),
   addDevice: (input) => ipcRenderer.invoke(channels.addDevice, input),
   setDeviceCodexRecording: (input) => ipcRenderer.invoke(channels.setDeviceCodexRecording, input),

@@ -126,6 +126,13 @@ export function registerIpcHandlers(service: WorkspaceService, finishDocumentClo
     return result.canceled ? null : result.filePaths[0] ?? null;
   });
   handle(channels.browseDirectory, (_event, input) => service.browseDirectory(browseDirectorySchema.parse(input)));
+  handle(channels.selectPrivateKey, async (event) => {
+    const result = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender)!, {
+      title: "Choose SSH private key", defaultPath: join(app.getPath("home"), ".ssh"),
+      properties: ["openFile", "showHiddenFiles"]
+    });
+    return result.canceled ? null : result.filePaths[0] ?? null;
+  });
   handle(channels.addDevice, (_event, input) => service.addDevice(addRemoteDeviceSchema.parse(input)));
   handle(channels.setDeviceCodexRecording, (_event, input) => service.setDeviceCodexRecording(setDeviceCodexRecordingSchema.parse(input)));
   handle(channels.updateDevice, (_event, input) => service.updateDevice(updateRemoteDeviceSchema.parse(input)));

@@ -2609,6 +2609,8 @@ input, textarea, [contenteditable="true"], .selectable {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 
+.ssh-connection-fields { align-items: start; }
+
 .workspace-configuration {
   border: 0;
   padding: 0;

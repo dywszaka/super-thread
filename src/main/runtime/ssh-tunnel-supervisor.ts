@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { sshAuthenticationArgs, sshEnvironment } from "./ssh-auth";
 import type { DeviceConnection, SshTunnelConfig, SshTunnelRuntime } from "../../shared/domain";
 import { tunnelBinding } from "../../shared/ssh-tunnels";
 
@@ -7,7 +8,7 @@ const MAX_RETRY_MS = 30_000;
 const STABLE_CONNECTION_MS = 30_000;
 const READY_MARKER = "SUPERTHREAD_TUNNEL_READY";
 
-type SpawnSsh = (args: string[]) => ChildProcess;
+type SpawnSsh = (args: string[], env: NodeJS.ProcessEnv) => ChildProcess;
 type Schedule = (callback: () => void, delayMs: number) => NodeJS.Timeout;
 
 interface TunnelState {
@@ -32,7 +33,7 @@ export function sshTunnelArgs(connection: DeviceConnection): string[] {
   const config = connection.config;
   const args = [
     "-N", "-T",
-    "-o", "BatchMode=yes",
+    ...sshAuthenticationArgs(connection),
     "-o", "ExitOnForwardFailure=yes",
     "-o", "ConnectTimeout=10",
     "-o", "ServerAliveInterval=15",
@@ -61,7 +62,7 @@ export class SshTunnelSupervisor {
   private changed: () => void = () => {};
 
   constructor(
-    private readonly spawnSsh: SpawnSsh = (args) => spawn("ssh", args, { stdio: ["ignore", "pipe", "pipe"] }),
+    private readonly spawnSsh: SpawnSsh = (args, env) => spawn("ssh", args, { env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"] }),
     private readonly schedule: Schedule = (callback, delayMs) => setTimeout(callback, delayMs),
     private readonly cancelSchedule: (timer: NodeJS.Timeout) => void = clearTimeout,
     private readonly clock: () => number = Date.now
@@ -142,7 +143,7 @@ export class SshTunnelSupervisor {
     const generation = ++state.generation;
     this.setStatus(state, "connecting");
     try {
-      const child = this.spawnSsh(sshTunnelArgs(state.connection));
+      const child = this.spawnSsh(sshTunnelArgs(state.connection), sshEnvironment(state.connection));
       state.process = child;
       state.startedAt = this.clock();
       let output = "";

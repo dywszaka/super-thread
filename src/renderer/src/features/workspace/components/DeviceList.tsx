@@ -1,3 +1,4 @@
+import { RemoteSshFields, useRemoteSshForm } from "./RemoteSshFields";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRightLeft, FolderGit2, Laptop, Pencil, Plus, RefreshCw, Server, TerminalSquare, Trash2 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
@@ -148,19 +149,18 @@ function EditDeviceDialog({ device, connection, snapshot, runtimes, onClose }: {
   const [codexRecordingEnabled, setCodexRecordingEnabled] = useState(device.codexRecordingEnabled === true);
   const [name, setName] = useState(device.name);
   const [host, setHost] = useState(connection.config.host || "");
-  const [user, setUser] = useState(connection.config.user || "");
-  const [port, setPort] = useState(String(connection.config.port || 22));
+  const ssh = useRemoteSshForm(connection.config);
   const [tunnels, setTunnels] = useState<SshTunnelConfig[]>(() => structuredClone(connection.config.tunnels ?? []));
-  const draft: DeviceConnection = { ...connection, config: { host, user, port: Number(port), tunnels } };
+  const draft: DeviceConnection = { ...connection, config: { host, ...ssh.config, tunnels } };
   const conflicts = tunnelConflicts(draft, snapshot.connections);
-  const destinationChanged = host !== connection.config.host || user !== connection.config.user || Number(port) !== (connection.config.port ?? 22);
+  const destinationChanged = host !== connection.config.host || ssh.config.user !== connection.config.user || ssh.config.port !== connection.config.port;
 
   const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
     if (conflicts.length) return;
     setBusy(true);
     try {
-      await window.desktop.updateDevice({ id: device.id, name, host, user, port: Number(port), tunnels, codexRecordingEnabled });
+      await window.desktop.updateDevice({ id: device.id, name, host, ...ssh.input, tunnels, codexRecordingEnabled });
       await client.invalidateQueries({ queryKey: ["snapshot"] });
       await client.invalidateQueries({ queryKey: ["tunnel-statuses"] });
       toast.success(`${name.trim()} saved. Tunnels connect automatically.`);
@@ -170,9 +170,9 @@ function EditDeviceDialog({ device, connection, snapshot, runtimes, onClose }: {
   };
 
   return (
-    <Modal open title="Edit remote device" description="Save changes to apply tunnels immediately. Check connections only checks SSH reachability." busy={busy} submitDisabled={conflicts.length > 0} submitLabel="Save & Connect" onClose={onClose} onSubmit={submit}>
+    <Modal open title="Edit remote device" description="Save changes to apply tunnels immediately. Check connections only checks SSH reachability." busy={busy} submitDisabled={conflicts.length > 0 || !ssh.valid(host)} submitLabel="Save & Connect" onClose={onClose} onSubmit={submit}>
       <div className="form-grid two"><Field label="Name"><input value={name} onChange={(event) => setName(event.target.value)} required maxLength={80} /></Field><Field label="Host"><input value={host} onChange={(event) => setHost(event.target.value)} required /></Field></div>
-      <div className="form-grid two"><Field label="SSH user"><input value={user} onChange={(event) => setUser(event.target.value)} required /></Field><Field label="Port"><input type="number" value={port} onChange={(event) => setPort(event.target.value)} min="1" max="65535" required /></Field></div>
+      <RemoteSshFields form={ssh} host={host} disabled={busy} />
       <SshTunnelFields value={tunnels} onChange={setTunnels} connection={draft} connections={snapshot.connections} devices={snapshot.devices} saved={destinationChanged ? [] : connection.config.tunnels} runtimes={runtimes} />
       <CodexRecordingField enabled={codexRecordingEnabled} onChange={setCodexRecordingEnabled} disabled={busy} />
     </Modal>

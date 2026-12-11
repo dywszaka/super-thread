@@ -308,6 +308,16 @@ interface Device {
 }
 ```
 
+远程设备新增与编辑支持三种 SSH 认证方式：
+
+- **SSH config / Agent**（默认）：Host 可填 `dev3-cuda` 这样的本机 `~/.ssh/config` 别名，User 与 Port 可留空，分别沿用 OpenSSH 配置与默认值；不强行覆盖为本机用户名或 22。显式填写时覆盖对应配置，保留 ProxyJump、ForwardAgent 等既有配置。
+- **Password**：填写 User 与密码；使用 OpenSSH password 认证，不自动回答 MFA / keyboard-interactive 挑战。编辑同一连接时留空保留已存密码；修改 Host、User、Port 或认证方式后需重新输入。
+- **Private key**：填写 User，通过本机原生文件选择器选择私钥（可显示隐藏的 `.ssh` 目录），可填加密私钥的 passphrase；只保存本机文件路径，不复制或上传私钥。公开的 `.pub` 文件不能作为私钥选择。
+
+密码与 passphrase 由主进程通过 Electron safeStorage 加密，独立原子保存到 `ssh-credentials.json`（0600），密文绑定 Host、User、Port、认证方式及私钥路径。领域快照和 renderer 查询仅包含不可用于取回明文的 credential ID；凭据输入不进入 localStorage、查询缓存、命令参数、终端输出、日志或临时文件。加解密不可用时报错，不回退明文。关闭表单即清除未提交的密码/passphrase。替换认证或删除设备时删除旧凭据。
+
+所有应用内部 SSH 执行（状态检查、文件/Git、采集器、内嵌终端及隧道重连）复用相同认证参数。主进程通过私有 Unix socket 的 askpass broker 向 OpenSSH 提供密码/passphrase，helper 不含秘密；只响应当前目标或所选私钥的精确提示，不将目标凭据交给 ProxyJump 跳板或主机信任提示。首次连接请先在系统终端连接并核验主机密钥；有保存凭据时强制验证 known_hosts，不自动信任未知或已更换的服务器。iTerm attach 保留交互式认证，可能再次要求密码或 passphrase。
+
 ---
 
 # 6. Device Runtime

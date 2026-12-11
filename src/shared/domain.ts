@@ -162,7 +162,7 @@ export interface SshTunnelRuntime {
 export interface DeviceConnection {
   deviceId: string;
   transport: "local" | "ssh";
-  config: { host?: string; user?: string; port?: number; tunnels?: SshTunnelConfig[] };
+  config: { host?: string; user?: string; port?: number; tunnels?: SshTunnelConfig[]; auth?: "ssh-config" | "password" | "private-key"; identityFile?: string; credentialId?: string };
 }
 
 export interface ProjectCheckout {
@@ -356,7 +356,11 @@ export interface SetWorkThreadPinnedInput {
 export interface AddRemoteDeviceInput {
   name: string;
   host: string;
-  user: string;
+  user?: string;
+  auth?: "ssh-config" | "password" | "private-key";
+  identityFile?: string;
+  password?: string;
+  keyPassphrase?: string;
   port?: number;
   tunnels?: SshTunnelConfig[];
   codexRecordingEnabled?: boolean;

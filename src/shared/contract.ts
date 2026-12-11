@@ -85,6 +85,7 @@ export const channels = {
   finishDocumentClose: "window:finish-document-close",
   openDocumentLink: "document:open-link",
   selectDirectory: "dialog:select-directory",
+  selectPrivateKey: "dialog:select-private-key",
   browseDirectory: "directory:browse",
   addDevice: "device:add",
   setDeviceCodexRecording: "device:codex-recording",
@@ -156,12 +157,19 @@ export const sshTunnelSchema = z.object({
 
 export const addRemoteDeviceSchema = z.object({
   name: z.string().trim().min(1).max(80),
-  host: z.string().trim().min(1).max(255),
-  user: z.string().trim().min(1).max(80),
+  host: z.string().trim().min(1).max(255).refine((value) => !value.startsWith("-") && !/[\s\x00-\x1f@]/.test(value), "Enter an SSH host or alias without a user or options"),
+  user: z.string().trim().max(80).refine((value) => !value.startsWith("-") && !/[\s\x00-\x1f@]/.test(value), "Enter a valid SSH user").optional(),
+  auth: z.enum(["ssh-config", "password", "private-key"]).optional(),
+  identityFile: z.string().trim().min(1).max(4096).refine((value) => value.startsWith("/") && !/[\x00-\x1f]/.test(value), "Choose a local private key file").optional(),
+  password: z.string().min(1).max(16384).refine((value) => !/[\x00\r\n]/.test(value)).optional(),
+  keyPassphrase: z.string().min(1).max(16384).refine((value) => !/[\x00\r\n]/.test(value)).optional(),
   port: z.number().int().min(1).max(65535).optional(),
   tunnels: z.array(sshTunnelSchema).max(32).optional(),
   codexRecordingEnabled: z.boolean().optional()
 }).superRefine((input, context) => {
+  if (input.auth && input.auth !== "ssh-config" && !input.user) context.addIssue({ code: z.ZodIssueCode.custom, path: ["user"], message: "Enter the SSH user for explicit authentication" });
+  if (input.auth === "private-key" && !input.identityFile) context.addIssue({ code: z.ZodIssueCode.custom, path: ["identityFile"], message: "Choose a private key file" });
+  if (input.password && input.auth !== "password" || input.keyPassphrase && input.auth !== "private-key" || input.identityFile && input.auth !== "private-key") context.addIssue({ code: z.ZodIssueCode.custom, message: "Credentials must match the authentication method" });
   const bindings = new Set<string>();
   input.tunnels?.forEach((tunnel, index) => {
     const binding = `${tunnel.direction}:${tunnel.sourcePort}`;
@@ -461,6 +469,7 @@ export interface DesktopBridge {
   finishDocumentClose(): void;
   openDocumentLink(url: string): Promise<void>;
   selectDirectory(): Promise<string | null>;
+  selectPrivateKey(): Promise<string | null>;
   browseDirectory(input: BrowseDirectoryInput): Promise<DirectoryListing>;
   addDevice(input: AddRemoteDeviceInput): Promise<void>;
   updateDevice(input: UpdateRemoteDeviceInput): Promise<void>;

@@ -1,7 +1,8 @@
+import { RemoteSshFields, useRemoteSshForm } from "./RemoteSshFields";
 import { DeleteWorkspaceDialog } from "./DeleteWorkspaceDialog";
 import { FinishWorkThreadDialog } from "./FinishWorkThreadDialog";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronUp, Folder, FolderOpen, GitBranch, HardDrive, Link, Network, Plus, RefreshCw } from "lucide-react";
+import { ChevronUp, Folder, FolderOpen, GitBranch, HardDrive, Link, Plus, RefreshCw } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { MergeRequestDialog } from "./MergeRequestDialog";
 import { toast } from "sonner";
@@ -79,32 +80,31 @@ export function AddDeviceDialog({ snapshot }: { snapshot: AppSnapshot }): ReactN
   const [codexRecordingEnabled, setCodexRecordingEnabled] = useState(true);
   const [name, setName] = useState("");
   const [host, setHost] = useState("");
-  const [user, setUser] = useState("");
-  const [port, setPort] = useState("22");
+  const ssh = useRemoteSshForm(undefined, dialog === "device");
   const [tunnels, setTunnels] = useState<SshTunnelConfig[]>([]);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
-  const tunnelConnection = { deviceId: "new-device", transport: "ssh" as const, config: { host, user, port: Number(port), tunnels } };
+  const tunnelConnection = { deviceId: "new-device", transport: "ssh" as const, config: { host, ...ssh.config, tunnels } };
   const conflicts = tunnelConflicts(tunnelConnection, snapshot.connections);
-  const parsedPort = Number(port);
-  const valid = Boolean(name.trim() && host.trim() && user.trim() && Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535);
+  const valid = Boolean(name.trim() && host.trim() && ssh.valid(host));
   const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault(); setBusy(true);
     try {
-      await window.desktop.addDevice({ name, host, user, port: Number(port), tunnels, codexRecordingEnabled });
+      await window.desktop.addDevice({ name, host, ...ssh.input, tunnels, codexRecordingEnabled });
       await client.invalidateQueries({ queryKey: ["snapshot"] });
-      toast.success(`${name} added`); closeDialog(); setName(""); setHost(""); setTunnels([]); setCodexRecordingEnabled(true);
+      toast.success(`${name} added`); closeDialog(); setName(""); setHost(""); setTunnels([]); setCodexRecordingEnabled(true); ssh.reset();
     } catch (error) { toast.error(message(error)); } finally { setBusy(false); }
   };
   return (
-    <Modal open={dialog === "device"} title="Add remote device" description="Connect through SSH. SuperThread never stores your password." busy={busy} submitDisabled={!valid || conflicts.length > 0} submitLabel="Add Device" onClose={closeDialog} onSubmit={submit}>
-      <div className="form-grid two"><Field label="Name" error={touched.name && !name.trim() ? "Enter a device name." : undefined}><input value={name} onChange={(e) => setName(e.target.value)} onBlur={() => setTouched((value) => ({ ...value, name: true }))} placeholder="dev-cuda" /></Field><Field label="Host" error={touched.host && !host.trim() ? "Enter a host name or address." : undefined}><input value={host} onChange={(e) => setHost(e.target.value)} onBlur={() => setTouched((value) => ({ ...value, host: true }))} placeholder="dev-cuda.local" /></Field></div>
-      <div className="form-grid two"><Field label="SSH user" error={touched.user && !user.trim() ? "Enter the SSH user." : undefined}><input value={user} onChange={(e) => setUser(e.target.value)} onBlur={() => setTouched((value) => ({ ...value, user: true }))} placeholder="allen" /></Field><Field label="Port" error={touched.port && !(Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535) ? "Use a port from 1 to 65535." : undefined}><input type="number" value={port} onChange={(e) => setPort(e.target.value)} onBlur={() => setTouched((value) => ({ ...value, port: true }))} min="1" max="65535" /></Field></div>
+    <Modal open={dialog === "device"} title="Add remote device" description="Use an SSH alias, a password, or a private key to connect." busy={busy} submitDisabled={!valid || conflicts.length > 0} submitLabel="Add Device" onClose={closeDialog} onSubmit={submit}>
+      <div className="form-grid two"><Field label="Name" error={touched.name && !name.trim() ? "Enter a device name." : undefined}><input value={name} onChange={(e) => setName(e.target.value)} onBlur={() => setTouched((value) => ({ ...value, name: true }))} placeholder="dev-cuda" /></Field><Field label="Host" error={touched.host && !host.trim() ? "Enter a host name or address." : undefined}><input value={host} onChange={(e) => setHost(e.target.value)} onBlur={() => setTouched((value) => ({ ...value, host: true }))} placeholder="dev3-cuda or host.example.com" /></Field></div>
+      <RemoteSshFields form={ssh} host={host} disabled={busy} />
       <SshTunnelFields value={tunnels} onChange={setTunnels} connection={tunnelConnection} connections={snapshot.connections} devices={snapshot.devices} />
       <CodexRecordingField enabled={codexRecordingEnabled} onChange={setCodexRecordingEnabled} disabled={busy} />
-      <div className="callout"><Network size={16} /><span>SSH keys and your existing <code>~/.ssh/config</code> are used for authentication.</span></div>
     </Modal>
   );
 }
+
+
 
 export function AddProjectDialog({ snapshot }: { snapshot: AppSnapshot }): ReactNode {
   const { dialog, closeDialog } = useWorkbenchStore();

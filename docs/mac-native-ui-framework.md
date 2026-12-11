@@ -870,3 +870,5 @@ Work Thread 的 Finish 使用 Modal 确认，侧栏菜单、列表 More 与 acti
 Finish 正文开头使用原生 radio 与 fieldset/legend 选择 Completed（默认）/ Cancelled，随后为带可见 label 的可选多行 Note。关闭弹窗按钮使用 Go back，与取消结果区分；选择取消仍执行清理和归档。提交期间禁用字段；刷新及失败重试保留输入。Doc 顶部通过 details/summary 查看最近 Finish 记录，说明保留换行、长词换行并限制滚动高度，避免挤出正文；恢复后显示 Last finish。
 
 Pinned 复用现有侧栏 section、线程树与两行 Workspace 行，位于滚动区域最上方。线程使用 MessagesSquare、置顶独立 Workspace 使用 Layers3，图标不被通用 Pin 替代；可访问名称同时标明 Work thread / Workspace。两类条目从原区域移动到 Pinned，DOM 顺序与显示顺序一致；保留语义选中态、名称省略、设备/项目上下文和 no-drag。空态说明右键置顶，区域可通过键盘折叠；右键菜单提供取消置顶。
+
+远程设备新增/编辑复用同一 SSH 认证表单。默认 SSH config / Agent 允许 User、Port 留空并明确提示继承本机配置；Password 与 Private key 显示必填 User，后者通过主进程原生文件选择器从本机选择私钥。密码及 passphrase 使用带可访问显示/隐藏按钮的 password 输入、current-password 自动填充语义，保留粘贴；切换认证方式及关闭表单清空秘密。编辑未变目标时，空密码表示保留，修改目标后必填新密码。认证 selector 在有限弹窗空间内使用原生 select，字段与按钮继续使用语义 token 和 no-drag；正文滚动，固定头尾不受新增字段影响。

@@ -64,6 +64,7 @@ import { workThreadType } from "../../shared/work-thread-type";
 import { projectCodeError } from "../../shared/project-code";
 import { sortedWorkThreads } from "../../shared/work-thread-order";
 import { JsonStore } from "../persistence/json-store";
+import type { SshCredentialStore } from "../persistence/ssh-credential-store";
 import { DeviceCommandRunner, type CommandRunner } from "../runtime/command-runner";
 import { DirectoryRuntime } from "../runtime/directory-runtime";
 import { GitRuntime, type RepositoryInfo, type WorkspaceDeleteRisk } from "../runtime/git-runtime";
@@ -140,6 +141,7 @@ export class WorkspaceService extends EventEmitter {
   private readonly pendingSessionCreations = new Map<string, Promise<CreateSessionResult>>();
   private readonly pendingCodexResumes = new Map<string, Promise<CreateSessionResult>>();
   private readonly pendingTmuxOpens = new Map<string, Promise<void>>();
+  private deviceWrites: Promise<unknown> = Promise.resolve();
   private readonly pendingMergeRequests = new Map<string, Promise<WorkspaceMergeRequestResult>>();
   private readonly mergeRequestOperations = new Map<string, WorkspaceMergeRequestOperation>();
   private readonly startingSessionIds = new Set<string>();
@@ -160,7 +162,8 @@ export class WorkspaceService extends EventEmitter {
     private readonly commandRunnerFactory: CommandRunnerFactory = (connection) => new DeviceCommandRunner(connection),
     private readonly externalTerminal: ExternalTerminalRuntime = new ItermRuntime(),
     private readonly recordingInstaller?: CodexRecordingInstaller,
-    private readonly gitHosting?: GitHostingService
+    private readonly gitHosting?: GitHostingService,
+    private readonly sshCredentials?: SshCredentialStore
   ) {
     super();
     tunnels.onChanged?.(() => this.emit("tunnels-changed"));
@@ -220,50 +223,66 @@ export class WorkspaceService extends EventEmitter {
     throw new Error(`${tunnel.direction === "local-to-remote" ? "Local" : "Remote"} port ${tunnel.sourcePort} already has a tunnel on ${owner}`);
   }
 
-  async addDevice(input: AddRemoteDeviceInput): Promise<void> {
+  private writeDevice(operation: () => Promise<void>): Promise<void> {
+    const write = this.deviceWrites.then(operation);
+    this.deviceWrites = write.catch(() => {});
+    return write;
+  }
+
+  addDevice(input: AddRemoteDeviceInput): Promise<void> { return this.writeDevice(() => this.addRemoteDevice(input)); }
+
+  private async addRemoteDevice(input: AddRemoteDeviceInput): Promise<void> {
     const deviceId = id("dev");
-    await this.store.update((draft) => {
-      draft.devices.push({ id: deviceId, name: input.name, type: "remote", status: "unknown", createdAt: now(), codexRecordingEnabled: input.codexRecordingEnabled ?? true });
-      draft.connections.push({
-        deviceId,
-        transport: "ssh",
-        config: {
-          host: input.host,
-          user: input.user,
-          port: input.port,
-          ...(input.tunnels?.length ? { tunnels: input.tunnels } : {})
-        }
+    const config = await this.deviceAuthentication(input);
+    try {
+      await this.store.update((draft) => {
+        draft.devices.push({ id: deviceId, name: input.name, type: "remote", status: "unknown", createdAt: now(), codexRecordingEnabled: input.codexRecordingEnabled ?? true });
+        draft.connections.push({
+          deviceId,
+          transport: "ssh",
+          config: {
+            ...config,
+            ...(input.tunnels?.length ? { tunnels: input.tunnels } : {})
+          }
+        });
+        this.assertTunnelBindings(draft, draft.connections[draft.connections.length - 1]!);
       });
-      this.assertTunnelBindings(draft, draft.connections[draft.connections.length - 1]!);
-    });
+    } catch (error) { await this.sshCredentials?.remove(config.credentialId); throw error; }
     this.tunnels.sync(this.snapshot().connections);
     if (input.codexRecordingEnabled !== false) await this.setupCodexRecording(deviceId);
     await this.pingDevices();
   }
 
-  async updateDevice(input: UpdateRemoteDeviceInput): Promise<void> {
+  updateDevice(input: UpdateRemoteDeviceInput): Promise<void> { return this.writeDevice(() => this.updateRemoteDevice(input)); }
+
+  private async updateRemoteDevice(input: UpdateRemoteDeviceInput): Promise<void> {
     const snapshot = this.snapshot();
     const device = this.device(snapshot, input.id);
     if (device.type === "local") throw new Error("The local device is managed by SuperThread");
     const currentConnection = this.connection(snapshot, input.id);
+    const config = await this.deviceAuthentication(input, currentConnection.config);
     const tunnelConfig = input.tunnels ?? currentConnection.config.tunnels;
-    await this.store.update((draft) => {
-      const item = draft.devices.find((candidate) => candidate.id === input.id);
-      const connection = draft.connections.find((candidate) => candidate.deviceId === input.id);
-      const destinationChanged = connection && (connection.config.host !== input.host || connection.config.user !== input.user || (connection.config.port ?? 22) !== (input.port ?? 22));
-      if (item) Object.assign(item, { name: input.name, ...(input.codexRecordingEnabled !== undefined ? { codexRecordingEnabled: input.codexRecordingEnabled } : {}), ...(destinationChanged ? { status: "unknown" } : {}) });
-      if (item && destinationChanged) delete item.codexRecordingSetup;
-      if (connection) Object.assign(connection, {
-        transport: "ssh",
-        config: {
-          host: input.host,
-          user: input.user,
-          port: input.port,
-          ...(tunnelConfig !== undefined ? { tunnels: tunnelConfig } : {})
-        }
+    try {
+      await this.store.update((draft) => {
+        const item = draft.devices.find((candidate) => candidate.id === input.id);
+        const connection = draft.connections.find((candidate) => candidate.deviceId === input.id);
+        const destinationChanged = connection && (connection.config.host !== input.host || connection.config.user !== input.user || connection.config.port !== input.port || connection.config.auth !== config.auth || connection.config.identityFile !== config.identityFile || connection.config.credentialId !== config.credentialId);
+        if (item) Object.assign(item, { name: input.name, ...(input.codexRecordingEnabled !== undefined ? { codexRecordingEnabled: input.codexRecordingEnabled } : {}), ...(destinationChanged ? { status: "unknown" } : {}) });
+        if (item && destinationChanged) delete item.codexRecordingSetup;
+        if (connection) Object.assign(connection, {
+          transport: "ssh",
+          config: {
+            ...config,
+            ...(tunnelConfig !== undefined ? { tunnels: tunnelConfig } : {})
+          }
+        });
+        if (connection) this.assertTunnelBindings(draft, connection);
       });
-      if (connection) this.assertTunnelBindings(draft, connection);
-    });
+    } catch (error) {
+      if (config.credentialId !== currentConnection.config.credentialId) await this.sshCredentials?.remove(config.credentialId);
+      throw error;
+    }
+    if (config.credentialId !== currentConnection.config.credentialId) await this.sshCredentials?.remove(currentConnection.config.credentialId);
     this.tunnels.sync(this.snapshot().connections);
     if (this.device(this.snapshot(), input.id).codexRecordingEnabled) await this.setupCodexRecording(input.id);
     this.changed();
@@ -276,6 +295,12 @@ export class WorkspaceService extends EventEmitter {
     });
     this.changed();
     if (input.enabled) await this.setupCodexRecording(input.deviceId);
+  }
+
+  private async deviceAuthentication(input: AddRemoteDeviceInput, current?: DeviceConnection["config"]): Promise<DeviceConnection["config"]> {
+    if (this.sshCredentials) return this.sshCredentials.prepare(input, current);
+    if (input.auth && input.auth !== "ssh-config") throw new Error("SSH credential storage is unavailable.");
+    return { host: input.host, user: input.user, port: input.port, ...(input.auth ? { auth: input.auth } : {}) };
   }
 
   private async setupCodexRecording(deviceId: string): Promise<void> {
@@ -360,7 +385,9 @@ export class WorkspaceService extends EventEmitter {
     if (recorded) this.changed();
   }
 
-  async deleteDevice(deviceId: string): Promise<void> {
+  deleteDevice(deviceId: string): Promise<void> { return this.writeDevice(() => this.deleteRemoteDevice(deviceId)); }
+
+  private async deleteRemoteDevice(deviceId: string): Promise<void> {
     const snapshot = this.snapshot();
     const device = this.device(snapshot, deviceId);
     if (device.type === "local") throw new Error("The local device cannot be deleted");
@@ -372,6 +399,7 @@ export class WorkspaceService extends EventEmitter {
       draft.devices = draft.devices.filter((item) => item.id !== deviceId);
     });
     this.tunnels.sync(this.snapshot().connections);
+    await this.sshCredentials?.remove(snapshot.connections.find((connection) => connection.deviceId === deviceId)?.config.credentialId);
     this.changed();
   }
 

@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import { sshAuthenticationArgs, sshEnvironment } from "./ssh-auth";
 import os from "node:os";
 import type { IPty } from "node-pty";
 import * as pty from "node-pty";
@@ -41,6 +42,7 @@ export function sshTerminalArgs(connection: DeviceConnection, command: string): 
   const target = config.user ? `${config.user}@${config.host}` : String(config.host);
   const args = [
     "-t",
+    ...sshAuthenticationArgs(connection, false),
     "-o", "ConnectTimeout=5",
     "-o", "ServerAliveInterval=5",
     "-o", "ServerAliveCountMax=3"
@@ -81,7 +83,7 @@ export class TerminalRuntime extends EventEmitter {
     const instance = this.spawnPty(program, args, {
       name: "xterm-256color", cols: 100, rows: 30,
       cwd: remote ? os.homedir() : cwd,
-      env: { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("SUPERTHREAD_") && key !== "BASH_FUNC_codex%%")), TERM: "xterm-256color", COLORTERM: "truecolor" } as Record<string, string>
+      env: { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("SUPERTHREAD_") && key !== "BASH_FUNC_codex%%")), ...(remote ? sshEnvironment(connection) : {}), TERM: "xterm-256color", COLORTERM: "truecolor" } as Record<string, string>
     });
     const live: LiveSession = {
       pty: instance, buffer: "", sequence: 0,
