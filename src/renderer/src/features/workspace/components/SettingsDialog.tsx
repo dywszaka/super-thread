@@ -1,3 +1,4 @@
+import { useOnboardingStore } from "../../../state/onboarding-store";
 import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -49,6 +50,11 @@ export function SettingsDialog({ settings }: { settings: AppSettings }): React.R
       setStrongReminder(String(defaults.workThreadStrongReminderDays));
     }}>Restore Defaults</button>
     {error && <p className="field-error selectable" role="alert">Could not save settings: {error}. Your changes are kept here; try saving again.</p>}
+    <section lang="zh-CN"><h3>新用户引导</h3><p className="settings-hint">逐步连接 Device、添加 Project，并创建 Work Thread 和 Workspace。</p><button type="button" className="button" disabled={busy} onClick={() => {
+      const onboarding = useOnboardingStore.getState();
+      if (onboarding.progress?.status !== "completed") onboarding.update({ status: "active" });
+      useWorkbenchStore.getState().showOnboarding();
+    }}>打开新用户引导</button></section>
     <GitHostingSettings />
   </Modal>;
 }

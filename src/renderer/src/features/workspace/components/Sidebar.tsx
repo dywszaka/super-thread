@@ -1,3 +1,4 @@
+import { useOnboardingStore } from "../../../state/onboarding-store";
 import { ArrowRightLeft, ListFilter, ListTodo, Archive, CircleCheck, ChevronDown, ChevronLeft, ChevronRight, FolderGit2, Laptop, Layers3, MessagesSquare, MonitorCog, Pencil, Pin, Plus, Server, Settings } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -54,6 +55,8 @@ export function Sidebar({ snapshot }: { snapshot: AppSnapshot }): React.ReactNod
     openWorkspaceDialog,
     openDialog
   } = useWorkbenchStore();
+  const onboarding = useOnboardingStore((state) => state.progress);
+  const showOnboarding = useWorkbenchStore((state) => state.showOnboarding);
   const resizing = useRef(false);
   const draggedThreadId = useRef<string | null>(null);
   const reorderBusy = useRef(false);
@@ -333,7 +336,7 @@ export function Sidebar({ snapshot }: { snapshot: AppSnapshot }): React.ReactNod
         </div>
       </nav>
       </>}
-      <div className="sidebar-footer no-drag"><button className="scope-row" onClick={() => openDialog("settings")}><span><Settings size={15} /><em>Settings</em></span></button></div>
+      <div className="sidebar-footer no-drag">{onboarding?.status === "active" && <button type="button" className={`scope-row ${scope.type === "onboarding" ? "selected" : ""}`} aria-current={scope.type === "onboarding" ? "page" : undefined} onClick={showOnboarding}><span><CircleCheck size={15} /><em>继续入门</em></span></button>}<button className="scope-row" onClick={() => openDialog("settings")}><span><Settings size={15} /><em>Settings</em></span></button></div>
       {threadMenu && <div
         ref={threadMenuRef}
         className="work-thread-context-menu no-drag"

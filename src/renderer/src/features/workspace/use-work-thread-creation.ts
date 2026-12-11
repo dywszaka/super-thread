@@ -1,3 +1,4 @@
+import { useOnboardingStore } from "../../state/onboarding-store";
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -14,6 +15,8 @@ export function useWorkThreadCreationLifecycle(): void {
     const receive = (creation: WorkThreadCreation | null): void => {
       if (disposed) return;
       const store = useWorkbenchStore.getState();
+      const guided = Boolean(creation && useOnboardingStore.getState().progress?.operationId === creation.operationId);
+      if (creation) useOnboardingStore.getState().trackCreation(creation);
       store.setWorkThreadCreation(creation);
       if (!creation) return;
       if (creation.status === "paused" && (store.workThreadCreation?.operationId !== creation.operationId || store.workThreadCreation.status !== "paused")) toast.error(`${creation.name}: ${creation.error ?? "Workspace creation paused"}`);
@@ -23,8 +26,10 @@ export function useWorkThreadCreationLifecycle(): void {
       void client.invalidateQueries({ queryKey: ["snapshot"] });
       toast.success(`${creation.name} and all workspaces created`);
       if (store.dialog === "workThread") {
-        store.revealWorkThreadType(workThreadType(creation));
-        if (creation.threadId) store.setWorkThreadFilter(creation.threadId);
+        if (!guided) {
+          store.revealWorkThreadType(workThreadType(creation));
+          if (creation.threadId) store.setWorkThreadFilter(creation.threadId);
+        }
         store.closeDialog();
       }
       void window.desktop.discardWorkThreadCreation(creation.operationId).then(() => {

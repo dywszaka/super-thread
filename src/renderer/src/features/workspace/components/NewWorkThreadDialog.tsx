@@ -1,3 +1,5 @@
+import { useOnboardingStore } from "../../../state/onboarding-store";
+import { OnboardingHint } from "./OnboardingHint";
 import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -45,7 +47,15 @@ export function NewWorkThreadDialog({ snapshot }: { snapshot: AppSnapshot }): Re
     const issue = nameError ?? workspaceError;
     if (issue || !parsed.success) { setError(issue ?? "Check the workspace configuration before creating."); return; }
     setSubmitting(true); setError("");
-    try { await window.desktop.submitWorkThreadCreation(parsed.data); }
+    try {
+      const onboarding = useOnboardingStore.getState();
+      if (onboarding.progress?.operationId === draft.operationId) {
+        const first = draft.workspaces[0]!.configuration;
+        onboarding.selectProject(first.projectId, first.deviceId);
+        onboarding.update({ operationId: draft.operationId, expectedWorkspaces: draft.workspaces.length });
+      }
+      await window.desktop.submitWorkThreadCreation(parsed.data);
+    }
     catch (error) { setError(errorMessage(error)); toast.error(errorMessage(error)); }
     finally { setSubmitting(false); }
   };
@@ -53,6 +63,9 @@ export function NewWorkThreadDialog({ snapshot }: { snapshot: AppSnapshot }): Re
     if (running) return;
     try {
       if (creation) await window.desktop.discardWorkThreadCreation(draft.operationId);
+      if (useOnboardingStore.getState().progress?.operationId === draft.operationId) {
+        useOnboardingStore.getState().update({ operationId: undefined });
+      }
       setWorkThreadDraft(null); closeDialog();
     } catch (error) { toast.error(errorMessage(error)); }
   };
@@ -62,6 +75,9 @@ export function NewWorkThreadDialog({ snapshot }: { snapshot: AppSnapshot }): Re
     {draft.step > 0 && <button type="button" className="button" disabled={running} onClick={() => update({ step: draft.step === 2 ? 1 : 0 })}>Back</button>}
     <button className="button primary" disabled={running || Boolean(leftover)}>{running ? "Creating…" : draft.step < 2 ? "Next" : creation ? "Continue creation" : "Create Work Thread"}</button>
   </>}>
+    <OnboardingHint step={draft.step === 0 ? 3 : 4}>{draft.step === 0
+      ? "Work Thread 组织一次相关工作。填写名称，并记录目标、范围和完成标准；点击 Next 后配置 Workspace，最后一起创建。关闭表单保留本次运行中的草稿，退出应用不会恢复未提交内容。"
+      : "Workspace 提供实际目录和运行环境。Git 项目可用隔离 worktree；Project directory 会直接修改项目目录。确认页提交后，所有工作区与默认 Terminal 就绪才算完成。"}</OnboardingHint>
     <ol ref={steps} tabIndex={-1} className="creation-steps" aria-label="Creation steps">{["Work Thread", "Workspaces", "Confirm"].map((label, index) => <li key={label} aria-current={draft.step === index ? "step" : undefined}><span>{index + 1}</span>{label}</li>)}</ol>
     {draft.step === 0 && <>
       <Field label="Type"><select value={workThreadType(draft)} disabled={running || locked} onChange={(event) => update({ type: event.target.value as WorkThreadType })}>{workThreadTypes.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}</select></Field>

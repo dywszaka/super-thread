@@ -471,11 +471,11 @@ export interface DesktopBridge {
   selectDirectory(): Promise<string | null>;
   selectPrivateKey(): Promise<string | null>;
   browseDirectory(input: BrowseDirectoryInput): Promise<DirectoryListing>;
-  addDevice(input: AddRemoteDeviceInput): Promise<void>;
+  addDevice(input: AddRemoteDeviceInput): Promise<string>;
   updateDevice(input: UpdateRemoteDeviceInput): Promise<void>;
   deleteDevice(id: string): Promise<void>;
   pingDevices(): Promise<AppSnapshot>;
-  addProject(input: AddProjectInput): Promise<void>;
+  addProject(input: AddProjectInput): Promise<{ projectId: string; checkoutId: string }>;
   updateProject(input: UpdateProjectInput): Promise<void>;
   deleteProject(id: string): Promise<void>;
   setupProject(input: SetupProjectInput): Promise<void>;

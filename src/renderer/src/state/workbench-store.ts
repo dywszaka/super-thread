@@ -1,3 +1,4 @@
+import { useOnboardingStore } from "./onboarding-store";
 import type { WorkThreadCreation, WorkThreadCreationInput } from "@/shared/work-thread-creation";
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
@@ -53,6 +54,7 @@ interface WorkbenchState {
   openFinishWorkThread(id: string): void;
   workspaceDialogThreadId: string | null;
   setupProjectTarget: { projectId: string; deviceId: string } | null;
+  showOnboarding(): void;
   showAllWorkspaces(): void;
   showAllProjects(): void;
   showAllWorkThreads(): void;
@@ -125,6 +127,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(
     openDeleteWorkspace: (deleteWorkspaceId) => set({ dialog: "deleteWorkspace", deleteWorkspaceId }),
     openFinishWorkThread: (finishThreadId) => set({ dialog: "finishThread", finishThreadId }),
     workspaceDialogThreadId: null,
+    showOnboarding: () => { useOnboardingStore.getState().setDialog(null); set({ scope: { type: "onboarding" }, activeWorkspaceId: null, focusMode: false, dialog: null }); },
     showAllWorkspaces: () => set({ scope: { type: "all-workspaces" }, projectFilter: null, workThreadFilter: null, activeWorkspaceId: null }),
     showAllProjects: () => set({ scope: { type: "all-projects" }, projectFilter: null, workThreadFilter: null, activeWorkspaceId: null }),
     showAllWorkThreads: () => set({ scope: { type: "all-work-threads" }, projectFilter: null, workThreadFilter: null, activeWorkspaceId: null }),
@@ -171,10 +174,10 @@ export const useWorkbenchStore = create<WorkbenchState>()(
     acknowledgeSessionCreateRequest: (id) => set((state) => ({
       sessionCreateRequests: state.sessionCreateRequests.filter((request) => request.id !== id)
     })),
-    openDialog: (dialog) => set({ dialog }),
-    openWorkspaceDialog: (workThreadId) => set({ dialog: "workspace", workspaceDialogThreadId: workThreadId ?? null }),
-    openSetupProject: (projectId, deviceId) => set({ dialog: "setupProject", setupProjectTarget: { projectId, deviceId } }),
-    closeDialog: () => set({ dialog: null })
+    openDialog: (dialog) => { useOnboardingStore.getState().setDialog(null); set({ dialog }); },
+    openWorkspaceDialog: (workThreadId) => { useOnboardingStore.getState().setDialog(null); set({ dialog: "workspace", workspaceDialogThreadId: workThreadId ?? null }); },
+    openSetupProject: (projectId, deviceId) => { useOnboardingStore.getState().setDialog(null); set({ dialog: "setupProject", setupProjectTarget: { projectId, deviceId } }); },
+    closeDialog: () => { useOnboardingStore.getState().setDialog(null); set({ dialog: null }); }
   }), {
     name: "superthread-workbench",
     storage: createJSONStorage(() => typeof window === "undefined" ? memoryStorage : window.localStorage),

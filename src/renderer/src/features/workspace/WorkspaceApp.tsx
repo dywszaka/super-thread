@@ -1,3 +1,5 @@
+import { OnboardingGuide } from "./components/OnboardingGuide";
+import { useOnboarding } from "./use-onboarding";
 import { useWorkThreadCreationLifecycle } from "./use-work-thread-creation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Box, Focus, FolderGit2, Plus, Server } from "lucide-react";
@@ -24,6 +26,7 @@ export function WorkspaceApp(): React.ReactNode {
   const { data: snapshot, error, isLoading } = useQuery({ queryKey: ["snapshot"], queryFn: () => window.desktop.snapshot() });
   const store = useWorkbenchStore();
   useWorkThreadCreationLifecycle();
+  useOnboarding(snapshot);
   const client = useQueryClient();
   const scope = store.scope;
   const scopedThread = scope.type === "work-thread" ? snapshot?.workThreads.find((thread) => thread.id === scope.id) : undefined;
@@ -40,7 +43,7 @@ export function WorkspaceApp(): React.ReactNode {
   const active: Workspace | undefined = selected ?? (scope.type === "all-workspaces" ? undefined : filtered[0]);
   const hasSnapshot = Boolean(snapshot);
   const showingOverview = scope.type === "all-workspaces" && !selected;
-  const showingWorkspace = !showingOverview && !documentThread && scope.type !== "all-projects" && scope.type !== "all-work-threads" && scope.type !== "all-devices" && scope.type !== "all-todos";
+  const showingWorkspace = scope.type !== "onboarding" && !showingOverview && !documentThread && scope.type !== "all-projects" && scope.type !== "all-work-threads" && scope.type !== "all-devices" && scope.type !== "all-todos";
   const showingTerminal = showingWorkspace && active?.status === "ready";
   const focusMode = store.focusMode && showingTerminal;
 
@@ -50,7 +53,7 @@ export function WorkspaceApp(): React.ReactNode {
       return;
     }
     if (documentThread) return;
-    if (store.scope.type === "all-todos" || store.scope.type === "all-projects" || store.scope.type === "all-work-threads" || store.scope.type === "all-devices") return;
+    if (store.scope.type === "onboarding" || store.scope.type === "all-todos" || store.scope.type === "all-projects" || store.scope.type === "all-work-threads" || store.scope.type === "all-devices") return;
     if (active && active.id !== store.activeWorkspaceId) store.setActiveWorkspace(active.id);
     if (!active && store.activeWorkspaceId) store.setActiveWorkspace(null);
   }, [active?.id, store.scope.type, documentThread?.id, showingOverview, hasSnapshot, store.activeWorkspaceId]);
@@ -94,7 +97,7 @@ export function WorkspaceApp(): React.ReactNode {
     <WorkThreadAgeProvider settings={snapshot.settings}><div className={`app-frame ${store.sidebarCollapsed ? "sidebar-is-collapsed" : ""} ${focusMode ? "focus-mode" : ""}`}>
       {!focusMode && <Sidebar snapshot={snapshot} />}
       <div className="workbench">
-        {focusMode ? <FocusTitlebar /> : store.scope.type === "all-todos" ? <AllTodos snapshot={snapshot} /> : store.scope.type === "all-projects" ? <ProjectList snapshot={snapshot} /> : store.scope.type === "all-work-threads" ? <WorkThreadList snapshot={snapshot} /> : store.scope.type === "all-devices" ? <DeviceList snapshot={snapshot} /> : showingOverview ? <WorkspaceList snapshot={snapshot} /> : documentThread ? <WorkThreadDocument key={documentThread.id} thread={documentThread} snapshot={snapshot} /> : <>
+        {focusMode ? <FocusTitlebar /> : store.scope.type === "onboarding" ? <OnboardingGuide snapshot={snapshot} /> : store.scope.type === "all-todos" ? <AllTodos snapshot={snapshot} /> : store.scope.type === "all-projects" ? <ProjectList snapshot={snapshot} /> : store.scope.type === "all-work-threads" ? <WorkThreadList snapshot={snapshot} /> : store.scope.type === "all-devices" ? <DeviceList snapshot={snapshot} /> : showingOverview ? <WorkspaceList snapshot={snapshot} /> : documentThread ? <WorkThreadDocument key={documentThread.id} thread={documentThread} snapshot={snapshot} /> : <>
           {active ? <><WorkspaceHeader key={active.id} snapshot={snapshot} workspace={active} />{active.status !== "ready" && <div className="workspace-error"><AlertTriangle size={28} /><h3>{active.status === "creating" ? "Creating workspace…" : "Workspace creation failed"}</h3><p className="selectable">{active.error}</p></div>}</> : <EmptyWorkspace title={scopeTitle || "Workspaces"} hasProjects={snapshot.projects.length > 0} workThreadId={scope.type === "work-thread" ? scope.id : undefined} />}
         </>}
         <WorkspaceDocumentLayout snapshot={snapshot} workspace={showingTerminal ? active : undefined}>

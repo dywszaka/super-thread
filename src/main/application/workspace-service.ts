@@ -223,15 +223,15 @@ export class WorkspaceService extends EventEmitter {
     throw new Error(`${tunnel.direction === "local-to-remote" ? "Local" : "Remote"} port ${tunnel.sourcePort} already has a tunnel on ${owner}`);
   }
 
-  private writeDevice(operation: () => Promise<void>): Promise<void> {
+  private writeDevice<T>(operation: () => Promise<T>): Promise<T> {
     const write = this.deviceWrites.then(operation);
-    this.deviceWrites = write.catch(() => {});
+    this.deviceWrites = write.then(() => {}, () => {});
     return write;
   }
 
-  addDevice(input: AddRemoteDeviceInput): Promise<void> { return this.writeDevice(() => this.addRemoteDevice(input)); }
+  addDevice(input: AddRemoteDeviceInput): Promise<string> { return this.writeDevice(() => this.addRemoteDevice(input)); }
 
-  private async addRemoteDevice(input: AddRemoteDeviceInput): Promise<void> {
+  private async addRemoteDevice(input: AddRemoteDeviceInput): Promise<string> {
     const deviceId = id("dev");
     const config = await this.deviceAuthentication(input);
     try {
@@ -251,6 +251,7 @@ export class WorkspaceService extends EventEmitter {
     this.tunnels.sync(this.snapshot().connections);
     if (input.codexRecordingEnabled !== false) await this.setupCodexRecording(deviceId);
     await this.pingDevices();
+    return deviceId;
   }
 
   updateDevice(input: UpdateRemoteDeviceInput): Promise<void> { return this.writeDevice(() => this.updateRemoteDevice(input)); }
@@ -457,7 +458,7 @@ export class WorkspaceService extends EventEmitter {
     this.changed();
   }
 
-  async addProject(input: AddProjectInput): Promise<void> {
+  async addProject(input: AddProjectInput): Promise<{ projectId: string; checkoutId: string }> {
     input = addProjectSchema.parse(input);
     const snapshot = this.snapshot();
     this.assertProjectCodeAvailable(snapshot, input.projectCode);
@@ -465,14 +466,13 @@ export class WorkspaceService extends EventEmitter {
     if (input.mode === "import") {
       const device = this.device(snapshot, input.deviceId);
       const info = await this.git(snapshot, device).inspect(input.path);
-      await this.recordProjectAndCheckout(info, device.id, input.projectCode, requestedName);
-      return;
+      return this.recordProjectAndCheckout(info, device.id, input.projectCode, requestedName);
     }
     const device = this.device(snapshot, input.deviceId);
     const unsafe = unsafeProjectName(requestedName || repositoryNameFromUrl(input.repositoryUrl));
     if (unsafe) throw new Error(unsafe);
     const info = await this.git(snapshot, device).clone(input.repositoryUrl, input.parentDirectory);
-    await this.recordProjectAndCheckout(info, device.id, input.projectCode, requestedName);
+    return this.recordProjectAndCheckout(info, device.id, input.projectCode, requestedName);
   }
 
   async updateProject(input: UpdateProjectInput): Promise<void> {
@@ -1594,7 +1594,9 @@ export class WorkspaceService extends EventEmitter {
     this.changed();
   }
 
-  private async recordProjectAndCheckout(info: RepositoryInfo, deviceId: string, projectCode: string, requestedName?: string): Promise<void> {
+  private async recordProjectAndCheckout(info: RepositoryInfo, deviceId: string, projectCode: string, requestedName?: string): Promise<{ projectId: string; checkoutId: string }> {
+    const projectId = id("proj");
+    const checkoutId = id("checkout");
     const projectName = requestedName?.trim() || info.name;
     const unsafe = unsafeProjectName(projectName);
     if (unsafe) throw new Error(unsafe);
@@ -1602,11 +1604,12 @@ export class WorkspaceService extends EventEmitter {
       this.device(draft, deviceId);
       this.assertProjectPathAvailable(draft, deviceId, info.root);
       this.assertProjectCodeAvailable(draft, projectCode);
-      const project: Project = { id: id("proj"), code: projectCode, name: projectName, repositoryUrl: info.remote, defaultBranch: info.defaultBranch, createdAt: now(), updatedAt: now() };
+      const project: Project = { id: projectId, code: projectCode, name: projectName, repositoryUrl: info.remote, defaultBranch: info.defaultBranch, createdAt: now(), updatedAt: now() };
       draft.projects.push(project);
-      draft.checkouts.push({ id: id("checkout"), projectId: project.id, deviceId, path: info.root, isGit: info.defaultBranch !== undefined, defaultBranch: info.defaultBranch, createdAt: now() });
+      draft.checkouts.push({ id: checkoutId, projectId: project.id, deviceId, path: info.root, isGit: info.defaultBranch !== undefined, defaultBranch: info.defaultBranch, createdAt: now() });
     });
     this.changed();
+    return { projectId, checkoutId };
   }
 
   private assertProjectPathAvailable(snapshot: AppSnapshot, deviceId: string, path: string): void {
