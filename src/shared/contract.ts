@@ -121,7 +121,6 @@ export const channels = {
   inspectWorkspaceDeletion: "workspace:inspect-deletion",
   exportWorkspaceChanges: "workspace:export-changes",
   openWorkspaceInVSCode: "workspace:open-in-vscode",
-  openWorkspaceTmuxInIterm: "workspace:open-tmux-in-iterm",
   inspectWorkspaceMergeRequest: "workspace:merge-request-inspect",
   createWorkspaceMergeRequest: "workspace:merge-request-create",
   workspaceMergeRequestOperation: "workspace:merge-request-operation",
@@ -137,7 +136,6 @@ export const channels = {
   resumeCodexSession: "codex:resume-session",
   saveTerminalPreset: "device:save-terminal-preset",
   deleteTerminalPreset: "device:delete-terminal-preset",
-  setFocusMode: "window:set-focus-mode",
   resumeSession: "session:resume",
   reorderSessions: "session:reorder",
   markSessionViewed: "session:mark-viewed",
@@ -510,7 +508,6 @@ export interface DesktopBridge {
   deleteWorkspace(id: string, force?: boolean): Promise<WorkspaceChangeRecord>;
   exportWorkspaceChanges(markdown: string): Promise<boolean>;
   openWorkspaceInVSCode(id: string): Promise<void>;
-  openWorkspaceTmuxInIterm(id: string): Promise<void>;
   inspectWorkspaceMergeRequest(id: string): Promise<WorkspaceMergeRequest>;
   createWorkspaceMergeRequest(input: CreateWorkspaceMergeRequestInput): Promise<WorkspaceMergeRequestResult>;
   workspaceMergeRequestOperation(id: string): Promise<WorkspaceMergeRequestOperation | null>;
@@ -525,7 +522,6 @@ export interface DesktopBridge {
   resumeCodexSession(input: ResumeCodexSessionInput): Promise<CreateSessionResult>;
   saveTerminalPreset(input: SaveTerminalPresetInput): Promise<void>;
   deleteTerminalPreset(input: DeleteTerminalPresetInput): Promise<void>;
-  setFocusMode(enabled: boolean): void;
   resumeSession(id: string): Promise<void>;
   reorderSessions(input: ReorderSessionsInput): Promise<void>;
   markSessionViewed(id: string): Promise<void>;

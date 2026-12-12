@@ -74,9 +74,7 @@ export type { WorkspaceDeleteRisk } from "../runtime/git-runtime";
 import { SshTunnelSupervisor } from "../runtime/ssh-tunnel-supervisor";
 import type { SshTunnelRuntime } from "../../shared/domain";
 import { tunnelConflicts } from "../../shared/ssh-tunnels";
-import { ItermRuntime, itermTmuxCommand, type ExternalTerminalRuntime } from "../runtime/iterm-runtime";
 import { TerminalRuntime, type TerminalActivityEvent, type TerminalExitEvent } from "../runtime/terminal-runtime";
-import { interactiveLoginShellCommand, quoteShellArgument } from "../runtime/login-shell";
 import type { CodexRecordingEvent, CodexRecordingInstaller } from "../runtime/codex-recording";
 
 const id = (prefix: string): string => `${prefix}_${randomUUID().slice(0, 8)}`;
@@ -90,19 +88,6 @@ const unsafeProjectName = (name: string): string | null => {
   return null;
 };
 const repositoryNameFromUrl = (repositoryUrl: string): string => repositoryUrl.trim().split(/[/:]/).at(-1)?.replace(/\.git$/, "") || "repository";
-
-export function tmuxSessionBaseName(workspaceName: string): string {
-  return workspaceName.trim().replace(/[.:]/g, "-") || "workspace";
-}
-
-export function nextTmuxSessionName(baseName: string, occupied: Iterable<string>): string {
-  const names = new Set(occupied);
-  if (!names.has(baseName)) return baseName;
-  for (let suffix = 2; ; suffix += 1) {
-    const candidate = `${baseName}-${suffix}`;
-    if (!names.has(candidate)) return candidate;
-  }
-}
 
 export interface WorkspaceGitRuntime {
   inspect(repositoryPath: string): Promise<RepositoryInfo>;
@@ -144,7 +129,6 @@ export class WorkspaceService extends EventEmitter {
   private readonly pendingFileNavigations = new Map<string, symbol>();
   private readonly pendingSessionCreations = new Map<string, Promise<CreateSessionResult>>();
   private readonly pendingCodexResumes = new Map<string, Promise<CreateSessionResult>>();
-  private readonly pendingTmuxOpens = new Map<string, Promise<void>>();
   private deviceWrites: Promise<unknown> = Promise.resolve();
   private readonly pendingMergeRequests = new Map<string, Promise<WorkspaceMergeRequestResult>>();
   private readonly mergeRequestOperations = new Map<string, WorkspaceMergeRequestOperation>();
@@ -164,7 +148,6 @@ export class WorkspaceService extends EventEmitter {
     private readonly directoryRuntimeFactory: DirectoryRuntimeFactory = (device, connection) => new DirectoryRuntime(device, connection),
     private readonly tunnels: DeviceTunnelRuntime = new SshTunnelSupervisor(),
     private readonly commandRunnerFactory: CommandRunnerFactory = (connection) => new DeviceCommandRunner(connection),
-    private readonly externalTerminal: ExternalTerminalRuntime = new ItermRuntime(),
     private readonly recordingInstaller?: CodexRecordingInstaller,
     private readonly gitHosting?: GitHostingService,
     private readonly sshCredentials?: SshCredentialStore
@@ -979,7 +962,7 @@ export class WorkspaceService extends EventEmitter {
   }
 
   /**
-   * Renames a workspace for display only. The worktree path, `work/*` branch, and tmux session
+   * Renames a workspace for display only. The worktree path and `work/*` branch
    * name were fixed at creation, so renaming keeps every runtime identity intact.
    */
   async renameWorkspace(input: RenameWorkspaceInput): Promise<void> {
@@ -1429,53 +1412,6 @@ export class WorkspaceService extends EventEmitter {
     if (this.pendingMergeRequests.has(this.workspacePublishKey(workspace))) throw new Error("Wait for push and MR creation to finish before deleting this workspace.");
   }
 
-  openWorkspaceTmuxInIterm(workspaceId: string): Promise<void> {
-    const pending = this.pendingTmuxOpens.get(workspaceId);
-    if (pending) return pending;
-    const opening = this.withThreadStart(this.workspace(this.snapshot(), workspaceId).workThreadId, () => this.openWorkspaceTmuxInItermOnce(workspaceId)).finally(() => {
-      if (this.pendingTmuxOpens.get(workspaceId) === opening) this.pendingTmuxOpens.delete(workspaceId);
-    });
-    this.pendingTmuxOpens.set(workspaceId, opening);
-    return opening;
-  }
-
-  private async openWorkspaceTmuxInItermOnce(workspaceId: string): Promise<void> {
-    const snapshot = this.snapshot();
-    const workspace = this.workspace(snapshot, workspaceId);
-    if (workspace.status !== "ready") throw new Error("Workspace is not ready");
-    const device = this.device(snapshot, workspace.deviceId);
-    const connection = this.connection(snapshot, device.id);
-    const runner = this.commandRunnerFactory(connection);
-    let tmuxExecutable: string;
-    try {
-      const probe = await runner.run(
-        "sh",
-        ["-lc", interactiveLoginShellCommand("command -v tmux")],
-        { cwd: workspace.path, timeoutMs: 8_000 }
-      );
-      tmuxExecutable = probe.stdout.split(/\r?\n/).map((line) => line.trim()).findLast((line) => line.startsWith("/")) ?? "";
-      if (!tmuxExecutable) throw new Error("tmux did not resolve to an absolute path");
-    } catch {
-      throw new Error(`tmux is not available on ${device.name}`);
-    }
-    const tmuxSessionName = await this.resolveTmuxSessionName(snapshot, workspace, device);
-    const quotedTmux = quoteShellArgument(tmuxExecutable);
-    const ensureSession = `${quotedTmux} has-session -t ${quoteShellArgument(tmuxSessionName)} 2>/dev/null || ${quotedTmux} new-session -d -s ${quoteShellArgument(tmuxSessionName)} -c ${quoteShellArgument(workspace.path)}`;
-    await runner.run(
-      "sh",
-      ["-lc", interactiveLoginShellCommand(ensureSession)],
-      { cwd: workspace.path, timeoutMs: 8_000 }
-    );
-    if (workspace.tmuxSessionName !== tmuxSessionName) {
-      await this.store.update((draft) => {
-        const current = draft.workspaces.find((item) => item.id === workspace.id);
-        if (current) current.tmuxSessionName = tmuxSessionName;
-      });
-      this.changed();
-    }
-    await this.externalTerminal.open(itermTmuxCommand(workspace, device, connection, tmuxSessionName, tmuxExecutable));
-  }
-
   resumeSession(sessionId: string): Promise<void> {
     const snapshot = this.snapshot();
     const session = snapshot.sessions.find((item) => item.id === sessionId);
@@ -1763,25 +1699,6 @@ export class WorkspaceService extends EventEmitter {
       });
     }
     this.changed();
-  }
-
-  private async resolveTmuxSessionName(snapshot: AppSnapshot, workspace: Workspace, device: Device): Promise<string> {
-    if (workspace.tmuxSessionName) return workspace.tmuxSessionName;
-    const reserved = snapshot.workspaces
-      .filter((item) => item.deviceId === device.id && item.id !== workspace.id)
-      .flatMap((item) => item.tmuxSessionName ? [item.tmuxSessionName] : []);
-    try {
-      const result = await this.commandRunnerFactory(this.connection(snapshot, device.id)).run(
-        "sh",
-        ["-lc", interactiveLoginShellCommand("tmux list-sessions -F '#{session_name}' 2>/dev/null || true")],
-        { cwd: workspace.path, timeoutMs: 8_000 }
-      );
-      reserved.push(...result.stdout.split("\n").map((name) => name.trim()).filter(Boolean));
-    } catch {
-      // Availability was already checked. If listing races with tmux startup,
-      // persisted workspace reservations still prevent app-owned collisions.
-    }
-    return nextTmuxSessionName(tmuxSessionBaseName(workspace.name), reserved);
   }
 
   private nextSessionName(snapshot: AppSnapshot, workspaceId: string): string {

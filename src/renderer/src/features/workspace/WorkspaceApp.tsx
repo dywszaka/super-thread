@@ -3,7 +3,7 @@ import { OnboardingGuide } from "./components/OnboardingGuide";
 import { useOnboarding } from "./use-onboarding";
 import { useWorkThreadCreationLifecycle } from "./use-work-thread-creation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Box, Focus, FolderGit2, Plus, Server } from "lucide-react";
+import { AlertTriangle, Box, FolderGit2, Plus, Server } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
 import { SettingsPage } from "./components/SettingsPage";
 import type { Workspace } from "@/shared/domain";
@@ -56,7 +56,6 @@ export function WorkspaceApp(): React.ReactNode {
   const showingOverview = scope.type === "all-workspaces" && !selected;
   const showingWorkspace = scope.type !== "onboarding" && !showingOverview && !documentThread && scope.type !== "all-projects" && scope.type !== "all-work-threads" && scope.type !== "all-devices" && scope.type !== "all-todos";
   const showingTerminal = !store.settingsOpen && showingWorkspace && active?.status === "ready";
-  const focusMode = store.focusMode && showingTerminal;
 
   useEffect(() => {
     if (showingOverview) {
@@ -68,9 +67,6 @@ export function WorkspaceApp(): React.ReactNode {
     if (active && active.id !== store.activeWorkspaceId) store.setActiveWorkspace(active.id);
     if (!active && store.activeWorkspaceId) store.setActiveWorkspace(null);
   }, [active?.id, store.scope.type, documentThread?.id, showingOverview, hasSnapshot, store.activeWorkspaceId]);
-  useEffect(() => {
-    if (!store.settingsOpen && !showingTerminal && store.focusMode) store.exitFocusMode();
-  }, [showingTerminal, store.focusMode, store.settingsOpen]);
   useEffect(() => window.desktop.onBrowserCreated((tab) => {
     void client.invalidateQueries({ queryKey: ["snapshot"] }).then(() => {
       store.setActiveWorkspace(tab.workspaceId);
@@ -83,7 +79,6 @@ export function WorkspaceApp(): React.ReactNode {
       store.setActiveSession(tab.workspaceId, tab.id);
     });
   }), [client]);
-  useEffect(() => window.desktop.setFocusMode(focusMode), [focusMode]);
   useEffect(() => window.desktop.onMenuAction((action) => {
     if (useWorkbenchStore.getState().dialog) return;
     if (action === "settings") { store.showSettings(); return; }
@@ -119,10 +114,10 @@ export function WorkspaceApp(): React.ReactNode {
   return (
     <WorkThreadAgeProvider settings={snapshot.settings}>
       {store.settingsOpen && <SettingsPage settings={snapshot.settings} />}
-      <div hidden={store.settingsOpen} inert={store.settingsOpen} onFocusCapture={(event) => { returnFocus.current = event.target; }} className={`app-frame ${store.sidebarCollapsed ? "sidebar-is-collapsed" : ""} ${focusMode ? "focus-mode" : ""}`}>
-      {!focusMode && <Sidebar snapshot={snapshot} />}
+      <div hidden={store.settingsOpen} inert={store.settingsOpen} onFocusCapture={(event) => { returnFocus.current = event.target; }} className={`app-frame ${store.sidebarCollapsed ? "sidebar-is-collapsed" : ""}`}>
+      <Sidebar snapshot={snapshot} />
       <div className="workbench">
-        {focusMode ? <FocusTitlebar /> : store.scope.type === "onboarding" ? <OnboardingGuide snapshot={snapshot} /> : store.scope.type === "all-todos" ? <AllTodos snapshot={snapshot} /> : store.scope.type === "all-projects" ? <ProjectList snapshot={snapshot} /> : store.scope.type === "all-work-threads" ? <WorkThreadList snapshot={snapshot} /> : store.scope.type === "all-devices" ? <DeviceList snapshot={snapshot} /> : showingOverview ? <WorkspaceList snapshot={snapshot} /> : documentThread ? <WorkThreadDocument key={documentThread.id} thread={documentThread} snapshot={snapshot} /> : <>
+        {store.scope.type === "onboarding" ? <OnboardingGuide snapshot={snapshot} /> : store.scope.type === "all-todos" ? <AllTodos snapshot={snapshot} /> : store.scope.type === "all-projects" ? <ProjectList snapshot={snapshot} /> : store.scope.type === "all-work-threads" ? <WorkThreadList snapshot={snapshot} /> : store.scope.type === "all-devices" ? <DeviceList snapshot={snapshot} /> : showingOverview ? <WorkspaceList snapshot={snapshot} /> : documentThread ? <WorkThreadDocument key={documentThread.id} thread={documentThread} snapshot={snapshot} /> : <>
           {active ? <><WorkspaceHeader key={active.id} snapshot={snapshot} workspace={active} />{active.status !== "ready" && <div className="workspace-error"><AlertTriangle size={28} /><h3>{active.status === "creating" ? "Creating workspace…" : "Workspace creation failed"}</h3><p className="selectable">{active.error}</p></div>}</> : <EmptyWorkspace title={scopeTitle || "Workspaces"} hasProjects={snapshot.projects.length > 0} workThreadId={scope.type === "work-thread" ? scope.id : undefined} />}
         </>}
         {showingWorkspace && scopedThread?.status === "pending" && (store.workspaceDocumentCollapsed || active?.status !== "ready") && <WorkThreadStateBanner thread={scopedThread} />}
@@ -137,15 +132,6 @@ export function WorkspaceApp(): React.ReactNode {
       </div>
       <WorkspaceDialogs snapshot={snapshot} />
     </div></WorkThreadAgeProvider>
-  );
-}
-
-function FocusTitlebar(): React.ReactNode {
-  const exitFocusMode = useWorkbenchStore((state) => state.exitFocusMode);
-  return (
-    <header className="focus-titlebar drag">
-      <button className="button no-drag" onClick={exitFocusMode} title="Exit Focus mode"><Focus size={14} /> Exit Focus</button>
-    </header>
   );
 }
 

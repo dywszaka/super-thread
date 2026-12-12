@@ -33,7 +33,7 @@ app.whenReady().then(async () => {
   const sshCredentials = new SshCredentialStore(join(app.getPath("userData"), "ssh-credentials.json"), safeStorage);
   await sshCredentials.initialize();
   configureSshAuthentication((connection) => sshCredentials.environment(connection));
-  const service = new WorkspaceService(new JsonStore(join(app.getPath("userData"), "workspace-runtime.json")), undefined, undefined, undefined, undefined, undefined, undefined, new DeviceCodexRecordingInstaller(), hosting, sshCredentials);
+  const service = new WorkspaceService(new JsonStore(join(app.getPath("userData"), "workspace-runtime.json")), undefined, undefined, undefined, undefined, undefined, new DeviceCodexRecordingInstaller(), hosting, sshCredentials);
   await service.initialize();
   const browsers = new BrowserRuntime(service);
   const previews = new FilePreviewRuntime(service);

@@ -222,7 +222,7 @@ async function setup(): Promise<{ service: WorkspaceService; store: JsonStore; p
   const terminals = Object.assign(new EventEmitter(), { has: (id: string) => live.has(id) }) as unknown as TerminalRuntime;
   const installs: string[] = [];
   let failInstall = false;
-  const service = new WorkspaceService(store, terminals, undefined, undefined, { sync() {}, reconnectAll() {}, setReconnectEnabled() {}, stop() {} }, undefined, undefined, {
+  const service = new WorkspaceService(store, terminals, undefined, undefined, { sync() {}, reconnectAll() {}, setReconnectEnabled() {}, stop() {} }, undefined, {
     async install(connection) { installs.push(connection.deviceId); if (failInstall) throw new Error("Python 3 missing"); return "Installed"; }
   });
   await service.initialize();

@@ -7,7 +7,6 @@ test("Settings is a temporary page that preserves workbench and terminal navigat
   store.openWorkspace({ id: "settings-workspace", workThreadId: "settings-thread" });
   store.setActiveSession("settings-workspace", "settings-session");
   store.setSidebarCollapsed(true);
-  store.enterFocusMode();
   const before = useWorkbenchStore.getState();
   store.showSettings();
   store.showSettings();
@@ -22,9 +21,7 @@ test("Settings is a temporary page that preserves workbench and terminal navigat
   assert.equal(after.activeWorkspaceId, before.activeWorkspaceId);
   assert.deepEqual(after.activeSessionIds, before.activeSessionIds);
   assert.equal(after.sidebarCollapsed, true);
-  assert.equal(after.focusMode, true);
   store.setSidebarCollapsed(false);
-  store.exitFocusMode();
 });
 
 test("opening onboarding from Settings leaves the settings page", () => {
@@ -58,7 +55,7 @@ test("creation draft survives closing, navigation and reopening without entering
 });
 
 test("each workspace remembers its last active terminal session", () => {
-  useWorkbenchStore.setState({ activeWorkspaceId: null, activeSessionIds: {}, focusMode: false });
+  useWorkbenchStore.setState({ activeWorkspaceId: null, activeSessionIds: {} });
 
   useWorkbenchStore.getState().setActiveWorkspace("workspace-a");
   useWorkbenchStore.getState().setActiveSession("workspace-a", "session-a2");
@@ -108,30 +105,6 @@ test("clearing a missing session only removes that workspace selection", () => {
   useWorkbenchStore.getState().setActiveSession("workspace-a", null);
 
   assert.deepEqual(useWorkbenchStore.getState().activeSessionIds, { "workspace-b": "session-b3" });
-});
-
-test("focus mode toggles for the current renderer run", () => {
-  useWorkbenchStore.setState({ focusMode: false });
-
-  useWorkbenchStore.getState().enterFocusMode();
-  assert.equal(useWorkbenchStore.getState().focusMode, true);
-
-  useWorkbenchStore.getState().exitFocusMode();
-  assert.equal(useWorkbenchStore.getState().focusMode, false);
-});
-
-test("focus mode is excluded from persisted workbench state", () => {
-  useWorkbenchStore.setState({
-    activeWorkspaceId: "workspace-a",
-    activeSessionIds: { "workspace-a": "session-a2" },
-    focusMode: true
-  });
-
-  const partialize = useWorkbenchStore.persist.getOptions().partialize ?? ((state) => state);
-  const persisted = partialize(useWorkbenchStore.getState()) as Record<string, unknown>;
-
-  assert.equal(persisted.activeWorkspaceId, "workspace-a");
-  assert.equal("focusMode" in persisted, false);
 });
 
 test("selecting a work thread opens its document and workspace selection remains explicit", () => {

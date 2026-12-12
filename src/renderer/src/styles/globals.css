@@ -903,31 +903,6 @@ input, textarea, [contenteditable="true"], .selectable {
   padding-left: 112px;
 }
 
-.focus-titlebar {
-  height: var(--workspace-header-height);
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  padding: 0 12px 0 84px;
-  border-bottom: 1px solid var(--terminal-border);
-  background: var(--terminal-background);
-  color: var(--terminal-foreground);
-}
-
-.focus-titlebar .button {
-  min-height: var(--chrome-control-height);
-  min-width: 104px;
-  border-color: var(--terminal-border);
-  background: var(--terminal-surface);
-  color: var(--terminal-foreground);
-  box-shadow: none;
-}
-
-.focus-titlebar .button:hover {
-  background: var(--terminal-border);
-}
-
 .workspace-content {
   display: none;
 }
@@ -2861,6 +2836,8 @@ input, textarea, [contenteditable="true"], .selectable {
   flex: none;
 }
 
+.settings-back { padding-inline: var(--space-3); }
+
 .settings-sidebar h1 {
   margin: 16px 24px 20px;
   font-size: var(--text-title);
@@ -2904,8 +2881,8 @@ input, textarea, [contenteditable="true"], .selectable {
   border-block-end: 1px solid var(--border);
 }
 
-.settings-titlebar .button { background: transparent; border-color: transparent; }
-.settings-titlebar .button:hover:not(:disabled) { background: var(--accent); }
+.settings-back .button { background: transparent; border-color: transparent; }
+.settings-back .button:hover:not(:disabled) { background: var(--accent); }
 
 .settings-scroll {
   flex: 1;

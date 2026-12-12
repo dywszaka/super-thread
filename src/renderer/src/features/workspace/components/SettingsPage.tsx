@@ -54,13 +54,14 @@ export function SettingsPage({ settings }: { settings: AppSettings }): React.Rea
   return <div className="settings-page">
     <aside className="settings-sidebar">
       <div className="settings-window-titlebar drag" aria-hidden="true" />
+      <div className="settings-back no-drag"><button type="button" className="button" disabled={busy} onClick={closeSettings}><ArrowLeft size={15} aria-hidden="true" /> Back</button></div>
       <h1>Settings</h1>
       <nav className="settings-navigation no-drag" aria-label="Settings">
         {sections.map(({ id, title, icon: Icon }) => <button key={id} type="button" aria-current={section === id ? "page" : undefined} disabled={busy} onClick={() => setSection(id)}><Icon size={16} aria-hidden="true" /><span>{title}</span>{section === id && <Check size={14} aria-hidden="true" />}</button>)}
       </nav>
     </aside>
     <main className="settings-main">
-      <header className="settings-titlebar drag"><button type="button" className="button no-drag" disabled={busy} onClick={closeSettings}><ArrowLeft size={15} aria-hidden="true" /> Back to workspace</button></header>
+      <div className="settings-titlebar drag" aria-hidden="true" />
       <div className="settings-scroll no-drag" ref={scrollArea}>
         <div className="settings-content">
           <header className="settings-section-heading"><h2 ref={heading} tabIndex={-1}>{current.title}</h2><p>{current.description}</p></header>

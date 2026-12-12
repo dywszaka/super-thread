@@ -121,7 +121,7 @@ test("device saves keep secrets outside snapshots, serialize replacements, roll 
   const store = new JsonStore(snapshotPath);
   const service = new WorkspaceService(store, undefined, undefined, undefined,
     { sync() {}, stop() {}, reconnectAll() {}, setReconnectEnabled() {} },
-    () => ({ async run() { return { stdout: "", stderr: "", exitCode: 0 }; } }), undefined, undefined, undefined, credentials);
+    () => ({ async run() { return { stdout: "", stderr: "", exitCode: 0 }; } }), undefined, undefined, credentials);
   await service.initialize(); t.after(() => service.shutdown());
   const base = { name: "GPU", host: "gpu.example", user: "builder", auth: "password" as const, codexRecordingEnabled: false };
   await service.addDevice({ ...base, password: "test secret" });

@@ -324,7 +324,7 @@ interface Device {
 
 密码与 passphrase 由主进程通过 Electron safeStorage 加密，独立原子保存到 `ssh-credentials.json`（0600），密文绑定 Host、User、Port、认证方式及私钥路径。领域快照和 renderer 查询仅包含不可用于取回明文的 credential ID；凭据输入不进入 localStorage、查询缓存、命令参数、终端输出、日志或临时文件。加解密不可用时报错，不回退明文。关闭表单即清除未提交的密码/passphrase。替换认证或删除设备时删除旧凭据。
 
-所有应用内部 SSH 执行（状态检查、文件/Git、采集器、内嵌终端及隧道重连）复用相同认证参数。主进程通过私有 Unix socket 的 askpass broker 向 OpenSSH 提供密码/passphrase，helper 不含秘密；只响应当前目标或所选私钥的精确提示，不将目标凭据交给 ProxyJump 跳板或主机信任提示。首次连接请先在系统终端连接并核验主机密钥；有保存凭据时强制验证 known_hosts，不自动信任未知或已更换的服务器。iTerm attach 保留交互式认证，可能再次要求密码或 passphrase。
+所有应用内部 SSH 执行（状态检查、文件/Git、采集器、内嵌终端及隧道重连）复用相同认证参数。主进程通过私有 Unix socket 的 askpass broker 向 OpenSSH 提供密码/passphrase，helper 不含秘密；只响应当前目标或所选私钥的精确提示，不将目标凭据交给 ProxyJump 跳板或主机信任提示。首次连接请先在系统终端连接并核验主机密钥；有保存凭据时强制验证 known_hosts，不自动信任未知或已更换的服务器。
 
 ---
 
@@ -527,7 +527,7 @@ WorkThread 是组织 Workspace 的顶级对象，不是 Task、Workflow 或执�
 - 主进程按稳定操作 ID 与配置项 ID 管理单个运行时创建流程：先原子保存名称与正文并返回真实 thread ID，再依次创建 Workspace。所有 Workspace 及默认 Terminal 初始化成功才提示整体完成；弹窗可见时打开 Doc 并展开线程，弹窗已关闭时仅通知，不切换页面。
 - 某项失败暂停后续创建，保留成功项，允许修改失败及未执行项再继续；成功项锁定，重试不重复创建线程、Workspace 或终端，也不覆盖已保存的 Doc。单项失败沿用 Workspace 回滚；若回滚残留记录，显示记录与错误，删除残留前禁止重试。
 - 关闭、Escape 或点击遮罩保留草稿和进度；创建中关闭弹窗不取消主进程操作，再次点击 New Work Thread 恢复。运行时只保留一个未结束向导，运行中禁止放弃及删除/结束对应线程，相关 Workspace 也不能删除。未提交可 Discard draft；暂停时可 Discard remaining，保留已创建实体。完全退出应用后仅保留已创建实体，不持久化向导配置或自动继续。
-- Settings 可从侧栏底部、应用菜单及 `Cmd+,` 打开独立页面。左侧菜单按 Work threads、Code hosting、Getting started 分类，右侧显示所选内容；顶部返回按钮回到进入前的主界面，保留 scope、Workspace、Terminal 选择和主界面列表状态。Settings 页面状态不持久化。模板与两个提醒阈值归入 Work threads，底部固定保存、取消、恢复默认操作。保存成功后留在设置页面，分类切换保留模板与提醒草稿，返回或取消丢弃未保存草稿。恢复默认仅修改设置草稿，保存后生效；空模板有效。模板更新仅影响之后打开的创建弹窗，不覆盖已有 Doc 或正在填写的创建内容。
+- Settings 可从侧栏底部、应用菜单及 `Cmd+,` 打开独立页面。左侧菜单按 Work threads、Code hosting、Getting started 分类，右侧显示所选内容；左侧分类菜单上方提供 `Back` 按钮，回到进入前的主界面，保留 scope、Workspace、Terminal 选择和主界面列表状态。Settings 页面状态不持久化。模板与两个提醒阈值归入 Work threads，底部固定保存、取消、恢复默认操作。保存成功后留在设置页面，分类切换保留模板与提醒草稿，返回或取消丢弃未保存草稿。恢复默认仅修改设置草稿，保存后生效；空模板有效。模板更新仅影响之后打开的创建弹窗，不覆盖已有 Doc 或正在填写的创建内容。
 - 应用设置保存在 `AppSnapshot.settings`：`workThreadTemplate`、`workThreadReminderDays`、`workThreadStrongReminderDays`，模板上限与 Doc 同为 2,000,000 字符且不裁剪空白；两个阈值须为正安全整数，且加强阈值大于首次阈值。默认 3 天／7 天。快照 schema 15 为旧快照补充默认设置，不修改既有 WorkThread、文档、TODO 或运行数据。
 - 时长按 Active 区间的自然经过时间累计，Pending 和 Finished 均冻结；退出应用不暂停 Active，重命名、编辑、置顶不改变计时。Continue / Reopen 开启新的 Active 区间并沿用累计值。仅 Active 展示基于累计值的 3 天／7 天提醒；每分钟及窗口重新聚焦刷新。
 - 侧栏显示 `<1d`、`3d` 等紧凑时长，列表显示完整时长，悬停可查看创建时间与建议；Doc 页面和列表 Doc 抽屉同时显示时长与达到阈值后的非阻断建议：检查完成标准，及时 review、合并及收尾，或拆分剩余工作。使用语义色与文字／图标共同区分中性、首次提醒和加强提醒。排序仍遵循原有规则。
@@ -570,7 +570,7 @@ interface WorkThread {
 - 文档在输入停止 500ms 后自动保存；切换页面或窗口失去焦点时立即保存，并显示保存中、已保存或保存失败。失败时保留本地恢复草稿并提供重试，不覆盖正在编辑的内容。
 - 文档随 WorkThread 本地持久化，结束、恢复和应用重启不清除文档；永久删除 WorkThread 同时删除文档。文档上限为 2,000,000 个字符，IPC 不裁剪 Markdown 空白。
 - 每个 WorkThread 可管理每日 TODO，Document 与 Todos 在同一页面通过标签切换；All work threads 的文档抽屉也复用该界面。TODO 是本地清单，不包含执行、Agent 或 Workflow 状态。
-- 所属活跃 WorkThread 的 ready Workspace 在主界面右侧提供 Doc 抽屉，复用同一份 Document / Todos 与自动保存。默认展开，宽度为 Workspace 内容区的 1/3，与 Terminal 区域（包含标签栏）同顶同底并排显示；Workspace Header 不在抽屉高度内。标签栏右侧按钮可主动展开或收起，Doc 关闭按钮也可收起；收起时立即保存，Terminal 占满内容区，PTY 和标签选择保持。独立 Workspace 不显示 Doc。Focus 模式保留相同入口。
+- 所属活跃 WorkThread 的 ready Workspace 在主界面右侧提供 Doc 抽屉，复用同一份 Document / Todos 与自动保存。默认展开，宽度为 Workspace 内容区的 1/3，与 Terminal 区域（包含标签栏）同顶同底并排显示；Workspace Header 不在抽屉高度内。标签栏右侧按钮可主动展开或收起，Doc 关闭按钮也可收起；收起时立即保存，Terminal 占满内容区，PTY 和标签选择保持。独立 Workspace 不显示 Doc。不提供 Focus Mode。
 - Doc 左边界可拖动调宽，也可聚焦分隔条后用左右方向键调整；双击或 Enter 恢复 1/3，Home / End 调到最小 / 最大比例。宽度偏好限定 20%–65%，窄窗口额外保证 Doc 至少 260px、Terminal 至少 240px；因此默认比例在窄窗口可被最小尺寸约束。宽度及收起状态作为本地 workbench 偏好跨 Workspace 与重启保留。缩放不重建文档编辑器或终端，Browser / File Preview 原生视图随内容边界同步，拖动期间暂时隐藏。
 - TODO 保存 id、1–500 字符标题、`YYYY-MM-DD` 日期、创建/更新时间以及可选完成时间；新建日期默认为用户本地的今天，支持编辑标题/日期、完成、重新打开和删除。所有修改经校验 IPC 在主进程串行持久化，与 Markdown 保存互不覆盖，TODO 修改不改变文档更新时间。
 - WorkThread 的 Todos 显示全部未完成项及完成时间距当前不超过 7 × 24 小时的已完成项，按日期分组并区分 Incomplete / Completed；到期记录只从此视图隐藏，不删除。页面定时以及窗口重新聚焦时刷新时间筛选。
@@ -628,7 +628,7 @@ interface Workspace {
   branch: string
   baseBranch: string
 
-  // 首次从 iTerm 打开时分配并持久化；每个 Workspace 唯一
+  // 旧快照兼容 metadata；不再提供 tmux / iTerm 集成
   tmuxSessionName?: string
 
   status:
@@ -940,13 +940,9 @@ Workspace 的新建 Terminal 菜单提供 `Custom…`，可创建、编辑和删
 创建 Session 只支持普通 shell Terminal：
 
 - `shell`：普通 Terminal，在 Workspace 当前目录启动 shell。
-- `tmux` 不创建 SuperThread Session 或内嵌 Terminal。每个 Workspace 只拥有一个 tmux session；首次选择 `tmux in iTerm` 时按 Workspace 名称分配并持久化 session 名称，若 Device 上已有同名 session，则依次追加 `-2`、`-3` 等数字。Runtime 在 Workspace 所属 Device 上确保该 session 存在，然后让 iTerm 通过本地命令或 SSH 直接 attach，不加载可能截断命令的交互式登录 shell。已有 iTerm terminal window 时在当前窗口新建并选中 tab；没有 terminal window 时才新建 window。重复打开必须复用同一个 tmux session，不得创建额外 tmux window 或 SuperThread Session 记录。缺少 tmux 或 iTerm 时直接提示错误，不回退为内嵌 shell。
 
-iTerm attach 必须使用可用性探测得到的 tmux 绝对路径。Local Device 通过非交互式 `/bin/sh -c` 解释 `cd` 与 `exec`，不得依赖 iTerm profile 的 PATH 或把 shell 语法直接作为 profile command；Remote Device 则把相同的绝对路径和 attach 命令交给 SSH 执行。
+不提供 Workspace tmux / iTerm 集成；用户可在普通 Terminal 中自行运行 tmux 等 CLI。旧快照的 tmux 名称仅作为兼容 metadata 保留，不再探测、创建或 attach tmux，不启动 iTerm。
 
-Workspace tmux 的可用性探测、创建必须使用 Device 用户的交互式登录 shell，使 SSH
-设备上的 `.bashrc` / `.zshrc`、Conda、nvm 等 PATH 配置与普通 Terminal 中的行为一致；iTerm attach
-是例外，必须直接执行，避免有 TTY 时的 shell 初始化逻辑替换 attach 命令。
 新建 Terminal 后，Renderer 必须立即展示并选中仅存在于 UI 状态中的初始化标签页；
 成功后用持久化 Session 替换该标签页，失败后保留错误、Retry 和 Close，且 Retry 复用同一标签页。
 未创建成功的初始化标签页不得写入持久领域数据。
@@ -967,8 +963,8 @@ SSH 活动查询，不创建 PID 探测文件，不读取 Codex index，也不�
 查询；无法检查（如连接建立中、SSH 不通、权限或命令不支持）单独列为「无法确认」，不冒充运行程序。
 取消确认保留 Terminal；重复退出或关闭同一 Terminal 不叠加弹窗。已退出任务和 zombie 不算运行，
 已脱离终端且不再属于 shell 进程树的服务不在此检查范围。macOS 仅关闭窗口仍保留 PTY，不做终止确认。
-创建 Session 的 UI、IPC 和 runtime 只接受 shell；Codex Resume 仅在新 shell 中一次性执行 CLI 恢复命令，不新增 Codex Session kind、后台探测或持久化的自动恢复命令。tmux 仍只通过 iTerm 打开。
-用户仍可自行在普通 shell 或 iTerm 中运行任何 CLI。
+创建 Session 的 UI、IPC 和 runtime 只接受 shell；Codex Resume 仅在新 shell 中一次性执行 CLI 恢复命令，不新增 Codex Session kind、后台探测或持久化的自动恢复命令。不提供 tmux / iTerm 集成。
+用户仍可自行在普通 shell 中运行任何 CLI。
 
 ### Codex 会话记录
 
@@ -1103,13 +1099,13 @@ Desktop Runtime 启动时必须核对持久化 Session 与真实 runtime 状态�
 
 单个 Session 恢复失败时只影响自身：状态变为 `restore-failed`，保留 `restoreError`，UI 提供 Resume 重试和新建同类型 Session 入口。其他 Session 的恢复继续执行。
 
-用户主动关闭 Terminal tab 时，Runtime 关闭当前 PTY 或远程连接，并删除该 Session 的持久化记录。Workspace tmux 不显示为 Terminal tab，其生命周期由远端 tmux 与 iTerm 客户端负责。主动关闭的 Terminal 不会在下次打开 Workspace 时自动恢复。Terminal 名称、顺序、类型、工作目录和恢复标识需要持久化。
+用户主动关闭 Terminal tab 时，Runtime 关闭当前 PTY 或远程连接，并删除该 Session 的持久化记录。主动关闭的 Terminal 不会在下次打开 Workspace 时自动恢复。Terminal 名称、顺序、类型、工作目录和恢复标识需要持久化。
 
 Session 进入 `exited` 或 `restore-failed` 状态后，Terminal 页面中央提供 Resume 操作。Resume 保留原 Session 的 id、名称与标签页，在记录的 cwd 或 Workspace 路径中重新启动 PTY，并将 Session 状态更新为 `running`；它不承诺恢复已经退出的 shell 进程内存或历史终端缓冲。
 
 切入 Workspace 时，若当前显示的 Terminal 为 `exited` 或 `restore-failed`，自动调用同一 Resume 流程，无需点击。每次进入只自动尝试一次；失败后保留错误和手动 Resume，再次离开并返回时可重新自动尝试。后台 Workspace、未选中的 Terminal、Browser 和 File Preview 不触发恢复；停留期间的进程退出也不触发循环重启，同一 Workspace 恢复进行中不重复提交。
 
-Remote Session 的交互式 SSH 连接必须配置连接超时和 server keepalive。SSH 在 Session 创建、恢复或网络中断时退出，即使退出发生在持久化启动状态之前，也必须把原 Session 记录为 `exited` 并显示 Resume；不得遗留没有真实 PTY 的 `running` 状态。Resume 必须复用原 Session metadata。iTerm 中的远程 tmux 连接使用相同的连接超时与 server keepalive 参数。
+Remote Session 的交互式 SSH 连接必须配置连接超时和 server keepalive。SSH 在 Session 创建、恢复或网络中断时退出，即使退出发生在持久化启动状态之前，也必须把原 Session 记录为 `exited` 并显示 Resume；不得遗留没有真实 PTY 的 `running` 状态。Resume 必须复用原 Session metadata。
 
 内嵌 Remote shell 采用「断连后清理，重连新建 shell」策略，不承诺跨休眠保留程序。远端必须有 Python 3；缺失时显示安装说明并退出，不降级为无法清理的普通 SSH shell。每个交互连接启动一个非持久监督进程，通过内部 PTY 启动原登录 shell（包括可选的 Codex 采集/一次性 Resume），并报告该 shell PID。主进程收到就绪帧后每 5 秒经同一连接发送心跳；输入采用独立编码帧，心跳/缩放/关闭帧由监督进程消费，不进入 shell。SSH 认证期间仍允许正常输入，不发送协议帧；不新增周期 SSH 连接、远端 daemon 或 PID 文件。
 
@@ -1261,16 +1257,16 @@ Terminal 永远属于 Workspace。
 Workspace Header 固定为 40px 的单行，显示：
 
 ```text
-nvfp4-kernel ▾ · dev-cuda · work/nvfp4-kernel       [Focus 图标] [⋯]
+nvfp4-kernel ▾ · dev-cuda · work/nvfp4-kernel       [⋯]
 ```
 
 Workspace 名称优先保留，Device 与 Branch 使用次级文字。宽度不足时省略并可悬停查看完整文字，Header 与操作区均不换行；侧栏收起时保留 macOS 交通灯与展开侧栏按钮的安全区。点击名称展开现有详情浮层，查看 WorkThread、Project、Device、Type、Branch、Base 与完整 Path。
 
-右侧保留 Focus 图标和 Workspace actions 菜单。菜单提供 `Open in VS Code`、`tmux in iTerm`、`New Workspace`、`Rename workspace…` 和 `Delete workspace`；标签栏 `＋` 仍负责新建 Terminal、Browser 和 File Preview。VS Code 对本地 Workspace 使用本地文件 URI，对 Remote Workspace 使用 Remote-SSH URI，并沿用 Device 已保存的 SSH user、host 和非默认 port。两类 URI 均携带 `windowId=_blank`：由 VS Code 按完整目录 URI 匹配并置前已打开的窗口，没有匹配时新建窗口，不替换其他目录的窗口；同项目的不同 worktree 按各自目录分别打开。tmux 操作在 iTerm 当前窗口打开 Workspace 的唯一 tmux session。Workspace 尚未 ready 时禁用 Focus 与外部打开操作；外部打开期间禁用对应菜单项。菜单或详情可通过 Escape 或点击外部关闭，Escape 将焦点归还入口。
+右侧提供 Workspace actions 菜单，不提供 Focus Mode。菜单提供 `Open in VS Code`、`New Workspace`、`Rename workspace…` 和 `Delete workspace`；标签栏 `＋` 仍负责新建 Terminal、Browser 和 File Preview。VS Code 对本地 Workspace 使用本地文件 URI，对 Remote Workspace 使用 Remote-SSH URI，并沿用 Device 已保存的 SSH user、host 和非默认 port。两类 URI 均携带 `windowId=_blank`：由 VS Code 按完整目录 URI 匹配并置前已打开的窗口，没有匹配时新建窗口，不替换其他目录的窗口；同项目的不同 worktree 按各自目录分别打开。Workspace 尚未 ready 时禁用外部打开操作；外部打开期间禁用对应菜单项。菜单或详情可通过 Escape 或点击外部关闭，Escape 将焦点归还入口。
 
 有需要注意的 Session 时只显示一个紧凑计数标记，汇总正在执行、等待输入与恢复失败的数量；悬停及辅助技术可读取各项数量，标记颜色优先表示恢复失败、其次等待输入。远程未知活动不推断为忙碌或等待。
 
-Terminal、Browser 和文件预览共用的标签栏固定高 32px，保留关闭、拖动排序及 ⌘1–⌘9；标签过多时横向滚动。Browser 和文件预览工具栏均为 32px，使用 28px 控件，文件预览顶部总高为 104px。普通 Browser 地址可编辑，文件路径保持只读并通过文件夹入口选择文件。Focus 标题栏同样为 40px，保留退出入口及交通灯安全区。正文、弹窗和全局 34px 控件不缩放。
+Terminal、Browser 和文件预览共用的标签栏固定高 32px，保留关闭、拖动排序及 ⌘1–⌘9；标签过多时横向滚动。Browser 和文件预览工具栏均为 32px，使用 28px 控件，文件预览顶部总高为 104px。普通 Browser 地址可编辑，文件路径保持只读并通过文件夹入口选择文件。正文、弹窗和全局 34px 控件不缩放。
 
 ---
 

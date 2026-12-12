@@ -46,7 +46,6 @@ interface WorkbenchState {
   workspaceDocumentWidth: number;
   setWorkspaceDocumentCollapsed(collapsed: boolean): void;
   setWorkspaceDocumentWidth(ratio: number): void;
-  focusMode: boolean;
   expandedThreadIds: string[];
   collapsedSidebarSections: Record<SidebarSection, boolean>;
   sessionCreateRequests: Array<{ id: string; workspaceId: string; kind: ManagedSessionKind }>;
@@ -73,8 +72,6 @@ interface WorkbenchState {
   setActiveSession(workspaceId: string, id: string | null): void;
   setSidebarCollapsed(collapsed: boolean): void;
   setSidebarWidth(width: number): void;
-  enterFocusMode(): void;
-  exitFocusMode(): void;
   toggleThreadExpanded(id: string): void;
   toggleSidebarSection(section: SidebarSection): void;
   requestSessionCreate(workspaceId: string, kind: ManagedSessionKind): void;
@@ -102,8 +99,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(
         scope: state.scope.type === "all-todos" ? state.scope : { type: "all-work-threads" },
         activeWorkspaceId: null,
         projectFilter: null,
-        workThreadFilter: null,
-        focusMode: false
+        workThreadFilter: null
       }));
     },
     revealWorkThreadType: (workThreadType) => set({ workThreadType }),
@@ -125,7 +121,6 @@ export const useWorkbenchStore = create<WorkbenchState>()(
     workspaceDocumentWidth: 1 / 3,
     setWorkspaceDocumentCollapsed: (workspaceDocumentCollapsed) => set({ workspaceDocumentCollapsed }),
     setWorkspaceDocumentWidth: (ratio) => set({ workspaceDocumentWidth: Number.isFinite(ratio) ? Math.min(0.65, Math.max(0.2, ratio)) : 1 / 3 }),
-    focusMode: false,
     expandedThreadIds: [],
     collapsedSidebarSections: { pinned: false, workThreads: false, pending: true, workspaces: false },
     sessionCreateRequests: [],
@@ -139,7 +134,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(
     openDeleteWorkspace: (deleteWorkspaceId) => set({ dialog: "deleteWorkspace", deleteWorkspaceId }),
     openFinishWorkThread: (finishThreadId) => set({ dialog: "finishThread", finishThreadId }),
     workspaceDialogThreadId: null,
-    showOnboarding: () => { useOnboardingStore.getState().setDialog(null); set({ scope: { type: "onboarding" }, activeWorkspaceId: null, focusMode: false, dialog: null, settingsOpen: false }); },
+    showOnboarding: () => { useOnboardingStore.getState().setDialog(null); set({ scope: { type: "onboarding" }, activeWorkspaceId: null, dialog: null, settingsOpen: false }); },
     showAllWorkspaces: () => set({ scope: { type: "all-workspaces" }, projectFilter: null, workThreadFilter: null, activeWorkspaceId: null }),
     showAllProjects: () => set({ scope: { type: "all-projects" }, projectFilter: null, workThreadFilter: null, activeWorkspaceId: null }),
     showAllWorkThreads: () => set({ scope: { type: "all-work-threads" }, projectFilter: null, workThreadFilter: null, activeWorkspaceId: null }),
@@ -170,8 +165,6 @@ export const useWorkbenchStore = create<WorkbenchState>()(
     }),
     setSidebarCollapsed: (sidebarCollapsed) => set({ sidebarCollapsed }),
     setSidebarWidth: (sidebarWidth) => set({ sidebarWidth: Math.min(340, Math.max(184, sidebarWidth)) }),
-    enterFocusMode: () => set({ focusMode: true }),
-    exitFocusMode: () => set({ focusMode: false }),
     toggleThreadExpanded: (id) => set((state) => ({
       expandedThreadIds: state.expandedThreadIds.includes(id)
         ? state.expandedThreadIds.filter((item) => item !== id)

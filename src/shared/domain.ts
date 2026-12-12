@@ -213,6 +213,7 @@ export interface Workspace {
   gitBaseline?: WorkspaceGitBaseline;
   /** Durable deletion evidence, retained until forward cleanup completes (including standalone workspaces). */
   deletion?: WorkspaceChangeRecord;
+  /** Legacy snapshot metadata; no runtime integration. */
   tmuxSessionName?: string;
   status: WorkspaceStatus;
   error?: string;
@@ -411,7 +412,7 @@ export type CreateWorkspaceInput =
 export interface WorkspaceLinkInput { projectId: string; deviceId: string; }
 export interface WorkspaceLinkCandidate { path: string; kind: "file" | "directory"; }
 
-/** Renames a workspace for display only; path, branch, and tmux session identity stay unchanged. */
+/** Renames a workspace for display only; path and branch stay unchanged. */
 export interface RenameWorkspaceInput {
   id: string;
   name: string;

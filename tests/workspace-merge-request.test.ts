@@ -53,7 +53,7 @@ async function fixture(t: TestContext) {
   };
   const hosting = new GitHostingService(new GitHostingStore(join(root, "hosting.json"), testEncryption()), fetcher);
   const store = new JsonStore(join(root, "state.json"));
-  const service = new WorkspaceService(store, undefined, undefined, undefined, undefined, (connection) => { connections.push(connection); return runner; }, undefined, undefined, hosting);
+  const service = new WorkspaceService(store, undefined, undefined, undefined, undefined, (connection) => { connections.push(connection); return runner; }, undefined, hosting);
   await service.initialize(); t.after(() => service.shutdown());
   await store.update((draft) => {
     draft.devices.push({ id: "remote", name: "SSH", type: "remote", status: "online", createdAt: "now" });

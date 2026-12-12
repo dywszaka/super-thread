@@ -4,11 +4,10 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { nextTmuxSessionName, tmuxSessionBaseName, WorkspaceService, type WorkspaceGitRuntime } from "../src/main/application/workspace-service";
+import { WorkspaceService, type WorkspaceGitRuntime } from "../src/main/application/workspace-service";
 import { sortedWorkThreads } from "../src/shared/work-thread-order";
 import { JsonStore } from "../src/main/persistence/json-store";
 import { ProcessCommandRunner, type CommandRunner } from "../src/main/runtime/command-runner";
-import type { ExternalTerminalRuntime } from "../src/main/runtime/iterm-runtime";
 import { TerminalRuntime } from "../src/main/runtime/terminal-runtime";
 import { CURRENT_SCHEMA_VERSION, emptySnapshot, type Session } from "../src/shared/domain";
 import { defaultAppSettings } from "../src/shared/app-settings";
@@ -67,10 +66,10 @@ test("failed writes leave settings and creation unchanged and permit a complete 
   assert.equal(loaded.workThreads[0]!.document, "Complete document");
 });
 
-async function setup(gitRuntime?: WorkspaceGitRuntime, terminals?: TerminalRuntime, commandRunner?: CommandRunner, externalTerminal?: ExternalTerminalRuntime): Promise<{ service: WorkspaceService; store: JsonStore }> {
+async function setup(gitRuntime?: WorkspaceGitRuntime, terminals?: TerminalRuntime, commandRunner?: CommandRunner): Promise<{ service: WorkspaceService; store: JsonStore }> {
   const directory = await mkdtemp(join(tmpdir(), "superthread-work-thread-"));
   const store = new JsonStore(join(directory, "state.json"));
-  const service = new WorkspaceService(store, terminals, gitRuntime ? () => gitRuntime : undefined, undefined, undefined, commandRunner ? () => commandRunner : undefined, externalTerminal);
+  const service = new WorkspaceService(store, terminals, gitRuntime ? () => gitRuntime : undefined, undefined, undefined, commandRunner ? () => commandRunner : undefined);
   await service.initialize();
   return { service, store };
 }
@@ -789,62 +788,6 @@ test("shell command completion also waits until the result is viewed", async () 
   assert.equal(service.snapshot().sessions[0]?.resultUnread, false);
 });
 
-test("opening tmux in iTerm reuses one workspace-level tmux session", async () => {
-  assert.equal(tmuxSessionBaseName(" release.1:fix "), "release-1-fix");
-  assert.equal(nextTmuxSessionName("demo", ["demo", "demo-2", "other"]), "demo-3");
-  let listCount = 0;
-  const opened: string[] = [];
-  const commandRunner: CommandRunner = {
-    run: async (_program, args) => {
-      if (args.join(" ").includes("list-sessions")) {
-        listCount += 1;
-        return { stdout: "demo\ndemo-2", stderr: "", exitCode: 0 };
-      }
-      return { stdout: "/usr/bin/tmux", stderr: "", exitCode: 0 };
-    }
-  };
-  const externalTerminal: ExternalTerminalRuntime = { open: async (command) => { opened.push(command); } };
-  const { service, store } = await setup(undefined, fakeTerminals(), commandRunner, externalTerminal);
-  await store.update((draft) => addReadyWorkspace(draft));
-
-  await service.openWorkspaceTmuxInIterm("workspace-dev_local");
-  await service.openWorkspaceTmuxInIterm("workspace-dev_local");
-
-  assert.equal(service.snapshot().workspaces[0]?.tmuxSessionName, "demo-3");
-  assert.equal(service.snapshot().sessions.length, 0);
-  assert.equal(listCount, 1);
-  assert.equal(opened.length, 2);
-  assert.equal(opened.every((command) => command.includes("attach-session") && command.includes("demo-3")), true);
-  assert.equal(opened.every((command) => command.includes("/usr/bin/tmux")), true);
-});
-
-test("concurrent iTerm opens share one tmux setup", async () => {
-  let releaseProbe!: () => void;
-  let probeCount = 0;
-  const opened: string[] = [];
-  const commandRunner: CommandRunner = {
-    run: async (_program, args) => {
-      probeCount += 1;
-      if (probeCount === 1) await new Promise<void>((resolve) => { releaseProbe = resolve; });
-      return { stdout: args.join(" ").includes("list-sessions") ? "" : "/usr/bin/tmux", stderr: "", exitCode: 0 };
-    }
-  };
-  const externalTerminal: ExternalTerminalRuntime = { open: async (command) => { opened.push(command); } };
-  const { service, store } = await setup(undefined, fakeTerminals(), commandRunner, externalTerminal);
-  await store.update((draft) => addReadyWorkspace(draft));
-
-  const first = service.openWorkspaceTmuxInIterm("workspace-dev_local");
-  const duplicate = service.openWorkspaceTmuxInIterm("workspace-dev_local");
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(probeCount, 1);
-  releaseProbe();
-
-  await Promise.all([first, duplicate]);
-  assert.equal(probeCount, 3);
-  assert.equal(opened.length, 1);
-  assert.equal(service.snapshot().workspaces[0]?.tmuxSessionName, "demo");
-});
-
 test("a remote session that exits during startup remains retryable in place", async () => {
   const created: Session[] = [];
   let failImmediately = true;
@@ -862,7 +805,7 @@ test("a remote session that exits during startup remains retryable in place", as
     kill: () => {}
   });
   const commandRunner: CommandRunner = {
-    run: async (_program, args) => ({ stdout: args.join(" ").includes("list-sessions") ? "" : "/usr/bin/tmux", stderr: "", exitCode: 0 })
+    run: async () => ({ stdout: "", stderr: "", exitCode: 0 })
   };
   const { service, store } = await setup(undefined, terminals, commandRunner);
   await store.update((draft) => {
@@ -890,27 +833,6 @@ test("a remote session that exits during startup remains retryable in place", as
   const resumed = service.snapshot().sessions.find((session) => session.id === result.session.id);
   assert.equal(resumed?.status, "running");
   assert.deepEqual(created.map((session) => session.id), [result.session.id, result.session.id]);
-});
-
-test("opening workspace tmux reports when tmux is missing", async () => {
-  const commandRunner: CommandRunner = { run: async () => { throw new Error("missing tmux"); } };
-  const { service, store } = await setup(undefined, fakeTerminals(), commandRunner);
-  await store.update((draft) => {
-    draft.devices.push({ id: "dev_remote", name: "GPU host", type: "remote", status: "online", createdAt: "now" });
-    draft.connections.push({ deviceId: "dev_remote", transport: "ssh", config: { host: "gpu.example", user: "builder" } });
-    draft.workThreads.push({ id: "thread-1", name: "Runtime", status: "active", pinned: false, createdAt: "now", updatedAt: "now" });
-    draft.projects.push({ id: "project-1", name: "demo", code: "demo", repositoryUrl: "git@example.com:demo.git", defaultBranch: "main", createdAt: "now", updatedAt: "now" });
-    draft.checkouts.push({ id: "checkout-1", projectId: "project-1", deviceId: "dev_remote", path: "/srv/demo", createdAt: "now" });
-    draft.workspaces.push({
-      id: "workspace-1", name: "demo", workThreadId: "thread-1", projectId: "project-1", deviceId: "dev_remote",
-      checkoutId: "checkout-1", path: "/srv/demo-worktree", branch: "work/demo", baseBranch: "main",
-      status: "ready", createdAt: "now", updatedAt: "now"
-    });
-  });
-
-  await assert.rejects(() => service.openWorkspaceTmuxInIterm("workspace-1"), /tmux is not available on GPU host/);
-  assert.equal(service.snapshot().sessions.length, 0);
-  assert.equal(service.snapshot().workspaces[0]?.tmuxSessionName, undefined);
 });
 
 test("terminal order persists when sessions are reordered", async () => {

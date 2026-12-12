@@ -183,7 +183,6 @@ export function registerIpcHandlers(service: WorkspaceService, finishDocumentClo
     const url = vscodeWorkspaceUrl(service.snapshot(), sessionIdSchema.parse(workspaceId));
     await shell.openExternal(url);
   });
-  handle(channels.openWorkspaceTmuxInIterm, (_event, workspaceId) => service.openWorkspaceTmuxInIterm(sessionIdSchema.parse(workspaceId)));
   handle(channels.inspectWorkspaceMergeRequest, (_event, workspaceId) => service.inspectWorkspaceMergeRequest(sessionIdSchema.parse(workspaceId)));
   handle(channels.createWorkspaceMergeRequest, (_event, input) => service.createWorkspaceMergeRequest(createWorkspaceMergeRequestSchema.parse(input)));
   handle(channels.workspaceMergeRequestOperation, (_event, id) => service.workspaceMergeRequestOperation(sessionIdSchema.parse(id)));
@@ -201,10 +200,6 @@ export function registerIpcHandlers(service: WorkspaceService, finishDocumentClo
     const parsed = z.number().int().min(0).max(9).safeParse(count);
     const owner = BrowserWindow.fromWebContents(event.sender);
     if (parsed.success && owner) setWorkspaceShortcutCount(owner, parsed.data);
-  });
-  on(channels.setFocusMode, (event, enabled) => {
-    const owner = BrowserWindow.fromWebContents(event.sender);
-    owner?.setWindowButtonPosition({ x: 16, y: z.boolean().parse(enabled) ? 13 : 18 });
   });
   handle(channels.resumeSession, (_event, id) => service.resumeSession(sessionIdSchema.parse(id)));
   handle(channels.reorderSessions, (_event, input) => service.reorderSessions(reorderSessionsSchema.parse(input)));
