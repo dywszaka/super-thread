@@ -1,4 +1,5 @@
 import { WorkThreadContinueButton, WorkThreadStateBanner } from "./WorkThreadState";
+import { WorkThreadOpenButton } from "./WorkThreadOpenButton";
 import { WorkThreadAge } from "./WorkThreadAge";
 import { TodoList } from "./TodoList";
 import { MarkdownEditor } from "./MarkdownEditor";
@@ -76,6 +77,10 @@ export function WorkThreadDocument({ thread, snapshot, onClose, backToList = fal
           <span className={`document-save-status ${state.status}`} role="status" aria-live="polite">
             {state.status === "saved" ? <><Check size={13} /> Saved</> : state.status === "error" ? "Save failed" : <><Loader2 className="spinning" size={13} /> {state.status === "saving" ? "Saving…" : "Unsaved changes"}</>}
           </span>
+          {thread.status === "pending" && <WorkThreadOpenButton threadId={thread.id} snapshot={snapshot} beforeOpen={async () => {
+            await document.flush();
+            if (document.getSnapshot().status === "error") throw new Error("Save the document before opening a workspace. Your draft is kept on this device.");
+          }} />}
           {thread.status === "active" && <button className="icon-button" title="Pending work thread" aria-label="Pending work thread" onClick={() => useWorkbenchStore.getState().openPendingWorkThread(thread.id)}><Pause size={16} /></button>}
           {thread.status === "finished" && <WorkThreadContinueButton thread={thread} />}
           {thread.status !== "finished" && <button className="icon-button" title="Finish work thread" aria-label="Finish work thread" onClick={() => useWorkbenchStore.getState().openFinishWorkThread(thread.id)}><CircleCheck size={16} /></button>}
@@ -89,7 +94,6 @@ export function WorkThreadDocument({ thread, snapshot, onClose, backToList = fal
       </details>}
       {thread.lastPending?.endedAt && <details className="thread-completion no-drag"><summary>Last pending · {new Date(thread.lastPending.startedAt).toLocaleString()} – {new Date(thread.lastPending.endedAt).toLocaleString()}</summary><p className="selectable">{thread.lastPending.note || "No note provided."}</p></details>}
       {thread.status === "finished" && !thread.completion && <p className="thread-completion no-drag">Finished{thread.finishedAt ? ` · ${thread.finishedAtEstimated ? "Estimated " : ""}${new Date(thread.finishedAt).toLocaleString()}` : ""}</p>}
-      {thread.status === "pending" && <div className="thread-workspace-links no-drag">{snapshot.workspaces.filter((workspace) => workspace.workThreadId === thread.id).map((workspace) => <button type="button" className="button" key={workspace.id} onClick={() => useWorkbenchStore.getState().openWorkspace(workspace)}>Open {workspace.name}</button>)}</div>}
       <div className="thread-document-age no-drag"><WorkThreadAge thread={thread} details visibility="reminders" /></div>
       <div className="thread-document-toolbar no-drag">
         <div className="segmented" role="tablist" aria-label="Work thread content" onKeyDown={(event) => {

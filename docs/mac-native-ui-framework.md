@@ -879,3 +879,5 @@ Pinned 复用现有侧栏 section、线程树与两行 Workspace 行，位于滚
 
 
 WorkThread 生命周期使用 Active / Pending / Finished，移除 Archive。侧栏 Work Threads 后的 Pending 分组默认折叠并显示数量；条目使用暂停图标，保留省略、选中态、键盘操作和 no-drag，置顶线程不重复显示。列表四态筛选固定 328px，窄布局允许工具栏换行但保持项目与时间组合。Pending 弹窗复用现有 Radix Modal 的焦点管理、Escape／遮罩关闭及提交禁用机制；阻塞说明提供显式 label/textarea 关联、说明关联和可访问错误，不使用 placeholder 代替标签。Doc／Workspace 状态条使用中性语义 token、文字与暂停图标、Continue / Edit note，可换行且长说明有独立高度限制。保持原终端与文档挂载；状态条不遮挡编辑、关闭和保存。Finished 显示 Reopen，Pending 保留 Finish。检查系统浅深色、1320×840 与 880×560、184px 侧栏、窄 Doc、取消／失败／重启及真实 PTY 持续运行。
+
+Pending／Edit pending note 的 textarea 使用独立 `.pending-note` 多行样式：高度按四行内容计算，至少 100px、最多 240px，四周 10px 内边距与 1.5 行高，允许纵向调整，不继承单行控件 34px 高度和零纵向 padding。Pending Doc 的 Open 移至 40px 标题栏内，控件沿用 28px 与 no-drag；单 Workspace 直接导航，多个通过现有 Modal 展示可点击的 Workspace 名称及项目／设备，保留键盘焦点、Escape 取消与焦点返回。

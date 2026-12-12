@@ -503,7 +503,7 @@ WorkThread 是组织 Workspace 的顶级对象，不是 Task、Workflow 或执�
 - 仅支持 Active（进行中）、Pending（挂起）、Finished（结束）；移除 Archive 操作与 IPC。Active → Pending，Pending → Continue → Active；Active 或 Pending → Finish → Finished；Finished → Reopen → Active。Finished 与 Completed 结果不同，Finish 仍提供 Completed / Cancelled。
 - Pending 从侧栏菜单、列表 More 和 Doc 标题栏进入，弹窗提供可选的阻塞说明（最多 5,000 字符，保留空白）。说明独立于 Doc。保留 Workspace、Session 和标签，不停止程序、不修改目录；当前打开页继续显示。保存失败保持原状态。
 - 侧栏在 Work Threads 后增加 Pending 数量与可折叠分组，默认折叠、偏好跨重启保留，按 Work / Life 过滤；置顶线程也统一收进此处，只列线程而不展开 Workspace 树。Continue 恢复原置顶和排序，不自动打开或启动终端。
-- Pending Doc 和 Workspace 显示中性状态条、冻结时长、等待时间、说明、Continue 和 Edit note；Doc 提供原 Workspace 入口。最近一次挂起起止和说明在 Continue / Finish 后保留。Pending 列表按最近挂起排序，其余列表按文档更新时间；四个筛选项共享名称／Doc 搜索、项目和时间筛选。
+- Pending Doc 和 Workspace 显示中性状态条、冻结时长、等待时间、说明、Continue 和 Edit note；Doc 顶部操作栏统一提供 Open：只有一个 Workspace 时直接打开，多个时弹出带项目／设备上下文的选择列表，点击目标即打开；取消保留当前页，没有 Workspace 时禁用。打开前保存 Doc 并复核归属，不自动 Continue；正文不再逐个平铺 Workspace 按钮。最近一次挂起起止和说明在 Continue / Finish 后保留。Pending 列表按最近挂起排序，其余列表按文档更新时间；四个筛选项共享名称／Doc 搜索、项目和时间筛选。
 - `elapsedMs` 保存已结算 Active 时间，`activeSince` 保存当前 Active 区间起点；展示为累计值加当前区间，Pending / Finished 只展示累计值。状态、时间和说明经主进程串行原子保存；前端不持久化计时 tick。无效旧时间不伪造时长，未来起点当前增量按零计算。
 - Doc 与 TODO 可在 Pending 继续编辑和新增，不自动 Continue。All todos 保留所有状态、未完成计数和 Pending / Finished 标签，选择器可选 Active 或 Pending。新建 Workspace、Terminal、Codex Resume、Browser / File Preview 标签以及显式重启终端要求 Active；已有终端的输入、输出、resize、关闭与正常启动恢复机制不因 Pending 改变。Activity 保留真实程序活动并标注 Pending。
 - Pending 与 Workspace／Terminal 初始化、Finish、Workspace 删除、MR 发布互斥；重复状态请求不能重复结算或覆盖挂起说明。Continue 和 Reopen 使用各自明确的源状态，禁止错误转换。状态变化不改 `documentUpdatedAt`。

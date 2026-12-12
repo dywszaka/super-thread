@@ -48,7 +48,7 @@ function PendingForm({ id, noteOnly, initialNote, close }: { id: string; noteOnl
     <div className="field">
       <label htmlFor={fieldId}>What are you waiting for? (optional)</label>
       <small id={`${fieldId}-hint`}>For example: waiting for the API release, then continue integration.</small>
-      <textarea id={fieldId} aria-describedby={`${fieldId}-hint${error ? ` ${fieldId}-error` : ""}`} maxLength={MAX_WORK_THREAD_PENDING_NOTE_LENGTH} rows={4} value={note} disabled={busy} onChange={(event) => setNote(event.target.value)} autoFocus />
+      <textarea id={fieldId} name="pendingNote" className="pending-note" aria-describedby={`${fieldId}-hint${error ? ` ${fieldId}-error` : ""}`} maxLength={MAX_WORK_THREAD_PENDING_NOTE_LENGTH} rows={4} value={note} disabled={busy} onChange={(event) => setNote(event.target.value)} autoFocus />
     </div>
     {error && <p id={`${fieldId}-error`} className="creation-error" role="alert">{error}</p>}
   </Modal>;
